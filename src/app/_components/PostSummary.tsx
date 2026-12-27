@@ -9,6 +9,7 @@ import CategoryBadge from "@/app/_components/CategoryBadge";
 import CoverImage from "@/app/_components/CoverImage";
 import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
+import QuoteCard from "@/app/_components/QuoteCard";
 import { findImages } from "@/lib/postImages";
 
 type Props = {
@@ -49,6 +50,11 @@ const PostSummary: React.FC<Props> = (props) => {
           </div>
         )}
       </Link>
+      {post.quote && (
+        <div className="mt-3">
+          <QuoteCard quote={post.quote} />
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-1">
         <div className="-ml-2.5 flex items-center">
           <LikeButton

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
-import { postSelect, toPost } from "@/lib/postQuery";
+import { postSelect, toPosts } from "@/lib/postQuery";
 import { readSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic"; // 毎回 DB から最新を取得する
@@ -19,7 +19,7 @@ export const GET = async (req: Request) => {
     });
     const social = await readSocial();
     const viewerId = await getViewerId();
-    return NextResponse.json(rows.map((row) => toPost(row, social, viewerId)));
+    return NextResponse.json(await toPosts(rows, social, viewerId));
   } catch (e) {
     console.error(e);
     return errorResponse("投稿記事の取得に失敗しました", 500);

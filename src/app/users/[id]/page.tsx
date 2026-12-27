@@ -18,6 +18,7 @@ import type {
   UserWithCount,
 } from "@/app/_types/User";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { groupHref } from "@/lib/groups";
 import { profileHref } from "@/lib/mentions";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
@@ -97,6 +98,20 @@ const Page: React.FC = () => {
           <p className="mt-1 text-sm break-words text-mute">
             好きなもの：{user.topic}
           </p>
+        )}
+        {user.groups.length > 0 && (
+          <ul aria-label="所属" className="mt-3 flex flex-wrap gap-2">
+            {user.groups.map((name) => (
+              <li key={name}>
+                <Link
+                  href={groupHref(name)}
+                  className="block rounded-full bg-accent/15 px-3 py-1 text-sm font-bold text-accent hover:bg-accent/25"
+                >
+                  {name}
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
         {relations.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">

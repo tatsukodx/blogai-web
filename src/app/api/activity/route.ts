@@ -1,9 +1,10 @@
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
-import { addFirstComments } from "@/lib/addComments";
+import { finishAiPost } from "@/lib/addComments";
 import { denyUnlessOwner } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
-import { shuffle, writePost } from "@/lib/aiWriter";
+import { writePost } from "@/lib/aiWriter";
+import { shuffle } from "@/lib/shuffle";
 import { todayInJapan } from "@/lib/counter";
 import { prisma } from "@/lib/prisma";
 import { readSocial, updateSocial } from "@/lib/social";
@@ -114,7 +115,7 @@ export const POST = async () => {
       try {
         const post = await writePost(writer, await readSocial());
         newPost = { ...post, userName: writer.name };
-        after(() => addFirstComments(post.id)); // 返事をしたあとに、裏で行う
+        after(() => finishAiPost(post.id)); // 返事をしたあとに、裏で行う
       } catch (e) {
         // AIが混んでいても、いいねなどは続ける。次の間隔でまた試す
         console.warn("自動投稿:", e instanceof Error ? e.message : e);

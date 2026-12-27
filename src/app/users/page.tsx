@@ -1,15 +1,19 @@
 "use client";
+import { Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { cn } from "cn";
 import Avatar from "@/app/_components/Avatar";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton } from "@/app/_components/styles";
 import type { GuestProfile, UserWithCount } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
+import { groupHref, groupNames } from "@/lib/groups";
 import { profileHref } from "@/lib/mentions";
 import { useApi } from "@/app/_utils/useApi";
 
-const Page: React.FC = () => {
+const Users: React.FC = () => {
   const { data: users, error } = useApi<UserWithCount[]>("/api/users", true);
   const { data: guests } = useApi<GuestProfile[]>("/api/guests", true);
   const { data: settings, setData: setSettings } = useApi<{
@@ -17,6 +21,11 @@ const Page: React.FC = () => {
   }>("/api/activity");
 
   const isOwner = useIsOwner();
+  const group = useSearchParams().get("group") ?? ""; // 空文字は「すべて」
+  const groups = groupNames(users ?? []);
+  const shownUsers = group
+    ? users?.filter((u) => u.groups.includes(group))
+    : users;
 
   const changeAutoPost = async (autoPost: boolean) => {
     setSettings({ autoPost }); // 先に見た目を変え、失敗したら元に戻す
@@ -49,11 +58,35 @@ const Page: React.FC = () => {
         </label>
       )}
 
+      {groups.length > 0 && (
+        <nav aria-label="所属で絞り込む" className="mb-4 flex flex-wrap gap-2">
+          {["", ...groups].map((name) => (
+            <Link
+              key={name}
+              href={name ? groupHref(name) : "/users"}
+              replace
+              scroll={false}
+              aria-current={name === group ? "true" : undefined}
+              className={cn(
+                "rounded-full border px-3 py-1 text-sm font-bold transition",
+                name === group
+                  ? "border-accent bg-accent text-ink"
+                  : "border-line text-mute hover:border-mute",
+              )}
+            >
+              {name || "すべて"}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       <ErrorMessage message={error} />
       {!users && !error && <Loading />}
-      {users?.length === 0 && <p className="text-mute">ユーザーがいません。</p>}
+      {shownUsers?.length === 0 && (
+        <p className="text-mute">ユーザーがいません。</p>
+      )}
       <ul className="grid gap-3 sm:grid-cols-2">
-        {users?.map((user) => (
+        {shownUsers?.map((user) => (
           <li key={user.id}>
             <Link
               href={`/users/${user.id}`}
@@ -87,7 +120,7 @@ const Page: React.FC = () => {
         ))}
       </ul>
 
-      {!!guests?.length && (
+      {!group && !!guests?.length && (
         <>
           <h2 className="mt-8 mb-3 text-lg font-bold">友達</h2>
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -121,5 +154,12 @@ const Page: React.FC = () => {
     </main>
   );
 };
+
+// URL の ?group= を読む画面は、Suspense で包む決まりになっている
+const Page: React.FC = () => (
+  <Suspense fallback={<Loading />}>
+    <Users />
+  </Suspense>
+);
 
 export default Page;

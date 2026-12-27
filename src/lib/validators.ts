@@ -7,6 +7,7 @@ import {
   profileLimits,
   type UserColor,
 } from "@/app/_types/User";
+import { cleanGroupName } from "@/lib/groups";
 import { isHashtagName } from "@/lib/hashtags";
 import { isUploadedImage } from "@/lib/postImages";
 
@@ -82,6 +83,9 @@ export const validateUser = (input: UserInput): string | null => {
   if (input.bio.trim().length > userLimits.bio) {
     return `自己紹介は${userLimits.bio}文字以内で入力してください。`;
   }
+  if (input.groups.length > userLimits.groups) {
+    return `所属は${userLimits.groups}つまでです。`;
+  }
   if (input.relations.length > userLimits.relations) {
     return `関係は${userLimits.relations}人までです。`;
   }
@@ -107,12 +111,23 @@ const isRelation = (value: unknown): value is Relation => {
 
 export const parseUserInput = (body: unknown): UserInput | null => {
   if (typeof body !== "object" || body === null) return null;
-  const { name, style, topic, relations, bio, icon, color, image } =
-    body as Partial<UserInput>;
+  const {
+    name,
+    style,
+    topic,
+    groups = [],
+    relations,
+    bio,
+    icon,
+    color,
+    image,
+  } = body as Partial<UserInput>;
   if (
     typeof name !== "string" ||
     typeof style !== "string" ||
     typeof topic !== "string" ||
+    !Array.isArray(groups) ||
+    !groups.every((g) => typeof g === "string") ||
     !Array.isArray(relations) ||
     !relations.every(isRelation) ||
     typeof bio !== "string" ||
@@ -128,6 +143,7 @@ export const parseUserInput = (body: unknown): UserInput | null => {
     name: name.trim(),
     style: style.trim(),
     topic: topic.trim(),
+    groups: [...new Set(groups.map(cleanGroupName).filter(Boolean))],
     relations: relations.map(({ userId, label, mutual, auto }) => ({
       userId,
       label: label.trim(),

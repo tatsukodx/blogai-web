@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
-import { postSelect, toPost } from "@/lib/postQuery";
+import { postSelect, toPosts } from "@/lib/postQuery";
 import { readSocial } from "@/lib/social";
 
 type Context = { params: Promise<{ id: string }> };
@@ -16,9 +16,12 @@ export const GET = async (_req: Request, { params }: Context) => {
       select: postSelect,
     });
     if (!row) return errorResponse("投稿記事が見つかりませんでした", 404);
-    return NextResponse.json(
-      toPost(row, await readSocial(), await getViewerId()),
+    const [post] = await toPosts(
+      [row],
+      await readSocial(),
+      await getViewerId(),
     );
+    return NextResponse.json(post);
   } catch (e) {
     console.error(e);
     return errorResponse("投稿記事の取得に失敗しました", 500);

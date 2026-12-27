@@ -8,6 +8,7 @@ const emptyUser: UserInput = {
   name: "",
   style: "",
   topic: "",
+  groups: [],
   relations: [],
   bio: "",
   icon: "star",

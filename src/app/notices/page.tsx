@@ -7,6 +7,7 @@ import {
   faAt,
   faComment,
   faHeart,
+  faQuoteLeft,
   faReply,
   type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
@@ -21,6 +22,7 @@ const looks: Record<NoticeKind, { icon: IconDefinition; color: string }> = {
   mention: { icon: faAt, color: "bg-accent" },
   reply: { icon: faReply, color: "bg-sky-400" },
   comment: { icon: faComment, color: "bg-emerald-400" },
+  quote: { icon: faQuoteLeft, color: "bg-violet-400" },
   like: { icon: faHeart, color: "bg-pink-400" },
 };
 
@@ -28,6 +30,7 @@ const messageOf = ({ kind, commentId }: Notice) => {
   if (kind === "mention") return "があなたを呼びました";
   if (kind === "reply") return "があなたに返信しました";
   if (kind === "comment") return "があなたの記事にコメントしました";
+  if (kind === "quote") return "があなたの記事を引用しました";
   return commentId
     ? "があなたのコメントにいいねしました"
     : "があなたの記事にいいねしました";

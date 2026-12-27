@@ -13,6 +13,7 @@ import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
 import { addNotices, topUpLikes } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
+import { firstWords } from "@/lib/topics";
 import { syncRelations } from "@/lib/relations";
 
 // 「書いた人・いいね・コメント」などは、1つの JSON にまとめて AppState に保存する
@@ -39,7 +40,10 @@ export type Social = {
   likes: Record<string, string[]>; // 記事ID → いいねした人のID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
   dms: Record<string, Message[]>; // ユーザーのID → DM のやりとり
-  recentGenres: string[]; // 最近すすめた記事の題材
+  recentGenres: string[]; // 最近すすめた記事のジャンル
+  recentTopics: string[]; // これまでの記事の題材 (消しゴムなど)。新しい順
+  topicStock: string[]; // まだ使っていない題材
+  quotes: Record<string, string>; // 記事ID → 引用している記事のID
   autoPost: boolean;
   lastPostAt: number; // 最後に自動投稿を試した時刻
   daily: { date: string; count: number }; // 1日の投稿数
@@ -67,6 +71,9 @@ const initialSocial = (): Social => ({
   comments: {},
   dms: {},
   recentGenres: [],
+  recentTopics: [],
+  topicStock: [...firstWords],
+  quotes: {},
   autoPost: true,
   lastPostAt: 0,
   daily: { date: "", count: 0 },
@@ -84,6 +91,7 @@ const complete = (saved: Partial<Social>): Social => {
     social.users.map((u) => ({
       ...u,
       image: u.image ?? null,
+      groups: u.groups ?? [],
       relations: u.relations ?? [],
       bio: u.bio ?? "",
     })),
@@ -298,6 +306,7 @@ export const removePostData = (postId: string) =>
     delete social.authors[postId];
     delete social.likes[postId];
     delete social.comments[postId];
+    delete social.quotes[postId];
     for (const viewerId of Object.keys(social.notices)) {
       social.notices[viewerId] = social.notices[viewerId].filter(
         (n) => n.postId !== postId,

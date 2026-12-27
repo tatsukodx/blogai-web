@@ -8,6 +8,7 @@ import Comments from "@/app/_components/Comments";
 import CoverImage from "@/app/_components/CoverImage";
 import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
+import QuoteCard from "@/app/_components/QuoteCard";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { useApi } from "@/app/_utils/useApi";
 
@@ -31,6 +32,7 @@ const Page: React.FC = () => {
           isFull
           className="leading-relaxed break-words whitespace-pre-wrap"
         />
+        {post.quote && <QuoteCard quote={post.quote} />}
         {otherTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {otherTags.map((name) => (
@@ -59,10 +61,16 @@ const Page: React.FC = () => {
               がいいねしました
             </span>
           )}
+          <Link
+            href={`/admin/posts/new?quote=${post.id}`}
+            className="ml-auto rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+          >
+            引用
+          </Link>
           {post.canEdit && (
             <Link
               href={`/admin/posts/${post.id}`}
-              className="ml-auto rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+              className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
             >
               編集
             </Link>

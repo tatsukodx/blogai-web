@@ -14,9 +14,11 @@ import {
 } from "@/app/_types/User";
 import { toMessage } from "@/app/_utils/apiClient";
 import DescribeBox from "@/app/_components/DescribeBox";
+import GroupFields from "@/app/_components/GroupFields";
 import IconFields from "@/app/_components/IconFields";
 import RelationFields from "@/app/_components/RelationFields";
 import { useApi } from "@/app/_utils/useApi";
+import { isSameGroup } from "@/lib/groups";
 import { validateUser } from "@/lib/validators";
 
 type Props = {
@@ -39,6 +41,8 @@ const UserForm: React.FC<Props> = (props) => {
     setInput((prev) => ({ ...prev, ...patch }));
     setError(null);
   };
+
+  const others = users?.filter((u) => u.id !== userId) ?? [];
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -147,15 +151,28 @@ const UserForm: React.FC<Props> = (props) => {
         何を投稿するかは、本人が自由に決めます。
       </p>
 
+      <section>
+        <h2 className="mb-2 font-bold">所属（なくてもOK）</h2>
+        <GroupFields
+          users={others}
+          groups={input.groups}
+          relations={input.relations}
+          onChange={change}
+        />
+      </section>
+
       <details
         open={initial.relations.length > 0}
         className="rounded-2xl border border-line px-4 py-3"
       >
         <summary className="cursor-pointer font-bold">
-          詳細設定：ほかのユーザーとの関係
+          詳細設定：そのほかの人との関係
         </summary>
         <RelationFields
-          users={users?.filter((u) => u.id !== userId) ?? []}
+          users={others}
+          hiddenIds={others
+            .filter((u) => isSameGroup(u, input))
+            .map((u) => u.id)}
           guests={guests ?? []}
           relations={input.relations}
           onChange={(relations) => change({ relations })}

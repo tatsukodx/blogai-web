@@ -3,6 +3,7 @@ import { denyUnlessCanEditUser } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
 import { toClientUser } from "@/lib/clientUser";
+import { isSameGroup } from "@/lib/groups";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseUserInput, validateUser } from "@/lib/validators";
 
@@ -35,6 +36,8 @@ export const PUT = async (req: Request, { params }: Context) => {
         .filter((userId) => !input.relations.some((r) => r.userId === userId));
       for (const other of social.users) {
         if (!removedIds.includes(other.id)) continue;
+        // 同じ所属の人どうしは、それぞれの編集画面で別々に決める
+        if (isSameGroup(input, other)) continue;
         other.relations = other.relations.filter((r) => r.userId !== id);
       }
       return toClientUser(

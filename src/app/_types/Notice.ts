@@ -1,7 +1,8 @@
 import type { Author } from "./User";
 
 // mention: @で呼ばれた / reply: 返信された / comment: 記事にコメントが付いた / like: いいねされた
-export type NoticeKind = "mention" | "reply" | "comment" | "like";
+// quote: 記事を引用された
+export type NoticeKind = "mention" | "reply" | "comment" | "like" | "quote";
 
 // 保存する形
 export type StoredNotice = {

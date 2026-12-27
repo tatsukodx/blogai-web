@@ -110,6 +110,15 @@ export const addPostMentions = (
   }
 };
 
+// 記事を引用された人に知らせる。押すと、引用した側の記事が開く
+export const addQuoteNotice = (social: Social, postId: string) => {
+  const quotedId = social.quotes[postId];
+  if (!quotedId) return;
+  const receiverId = social.authors[quotedId] ?? "owner";
+  const actorId = social.authors[postId] ?? "owner";
+  add(social, receiverId, { kind: "quote", postId }, actorId);
+};
+
 // ---- いいねの数をそろえる ----
 
 const unique = (ids: string[]) => [...new Set(ids)];

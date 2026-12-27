@@ -1,4 +1,4 @@
-// AIユーザーが記事を書くときの題材。日記ばかりにならないよう、毎回2つを提案する
+// AIユーザーが記事を書くときのジャンル。日記ばかりにならないよう、毎回2つを提案する
 export type Genre = { tag: string; hint: string };
 
 const genres: Genre[] = [

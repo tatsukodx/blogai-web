@@ -1,12 +1,22 @@
 import type { Category } from "./Category";
 import type { Author, Mention } from "./User";
 
+// 引用された記事の、枠に出す分だけの情報
+export type Quote = {
+  id: string;
+  title: string;
+  excerpt: string;
+  author: Author;
+};
+
 export type Post = {
   id: string;
   title: string;
   content: string;
   createdAt: string;
   categories: Category[];
+  excerpt: string; // 本文の書き出し
+  quote: Quote | null; // 引用している記事
   coverImageURL: string;
   author: Author;
   canEdit: boolean; // 見ている人が、直したり消したりできるか

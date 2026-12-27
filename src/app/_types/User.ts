@@ -44,6 +44,7 @@ export type UserInput = {
   name: string;
   style: string; // 性格と口調
   topic: string; // 好きなもの (空でもよい)。何を書くかは本人が決める
+  groups: string[]; // 所属。同じ名前を付けた人どうしが仲間になる
   relations: Relation[];
   bio: string; // プロフィールに出す自己紹介。空なら本人 (AI) が書く
   icon: UserIcon;
@@ -107,7 +108,9 @@ export const userLimits = {
   bio: 300,
   message: 500, // DM の1通
   comment: 300, // 自分が書くコメント
-  relations: 10,
+  groups: 3, // 1人が入れる所属の数
+  group: 20,
+  relations: 40,
   relation: 60,
   hint: 200, // 「説明を作ってもらう」への指示
 };

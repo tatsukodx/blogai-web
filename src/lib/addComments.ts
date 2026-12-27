@@ -9,7 +9,8 @@ import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
-import { readSocial, updateSocial, type Social } from "@/lib/social";
+import { readSocial, toAuthor, updateSocial, type Social } from "@/lib/social";
+import { refillTopics } from "@/lib/topicStock";
 
 // 今コメントを書いている途中の記事。同じ記事に二重で頼まないための記録
 const globalForComments = globalThis as unknown as {
@@ -18,12 +19,29 @@ const globalForComments = globalThis as unknown as {
 const writing = (globalForComments.writingComments ??= new Map());
 
 const findPost = async (postId: string) => {
-  const post = await prisma.post.findUnique({
-    where: { id: postId },
-    select: { id: true, title: true, content: true, coverImageURL: true },
-  });
+  const select = {
+    id: true,
+    title: true,
+    content: true,
+    coverImageURL: true,
+  } as const;
+  const post = await prisma.post.findUnique({ where: { id: postId }, select });
   if (!post) throw new GeminiError("投稿記事が見つかりませんでした", 404);
-  return post;
+  // ほかの記事を引用していれば、その内容もコメントする人に伝える
+  const social = await readSocial();
+  const quotedId = social.quotes[postId];
+  const quoted = quotedId
+    ? await prisma.post.findUnique({ where: { id: quotedId }, select })
+    : null;
+  return {
+    ...post,
+    ...(quoted && {
+      quoted: {
+        ...quoted,
+        authorName: toAuthor(social, social.authors[quoted.id]).name,
+      },
+    }),
+  };
 };
 
 const run = async (postId: string, count: number): Promise<Social> => {
@@ -73,6 +91,12 @@ export const addFirstComments = async (postId: string): Promise<void> => {
   } catch (e) {
     console.warn("最初のコメント:", e instanceof Error ? e.message : e);
   }
+};
+
+// AIが記事を書いたあとの仕事。コメントを付け、減っていれば題材も足しておく
+export const finishAiPost = async (postId: string): Promise<void> => {
+  await addFirstComments(postId);
+  await refillTopics();
 };
 
 // 記事を直して@を書き足したときに、呼ばれた人にだけ来てもらう
