@@ -2,20 +2,30 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { cn } from "cn";
+import { useIsOwner } from "@/app/_components/SessionProvider";
 import { subButton, textInput } from "@/app/_components/styles";
-import { userLimits, type Relation, type User } from "@/app/_types/User";
+import {
+  userLimits,
+  type GuestProfile,
+  type Relation,
+  type User,
+} from "@/app/_types/User";
 
 type Props = {
   users: User[]; // 関係を結べる相手 (本人は除く)
+  guests: GuestProfile[]; // 友達とも関係を結べる
   relations: Relation[];
   onChange: (relations: Relation[]) => void;
 };
 
 // 「だれと・どんな関係か」を並べて入力する欄
-const RelationFields: React.FC<Props> = ({ users, relations, onChange }) => {
+const RelationFields: React.FC<Props> = (props) => {
+  const { users, guests, relations, onChange } = props;
+  const isOwner = useIsOwner();
   const people = [
     ...users.map(({ id, name }) => ({ id, name })),
-    { id: "owner", name: "管理人（自分）" },
+    { id: "owner", name: isOwner ? "管理人（自分）" : "管理人" },
+    ...guests.map(({ id, name }) => ({ id, name: `${name}（友達）` })),
   ];
   const free = people.filter((p) => !relations.some((r) => r.userId === p.id));
 
@@ -77,7 +87,8 @@ const RelationFields: React.FC<Props> = ({ users, relations, onChange }) => {
               相手の設定から自動で付きました。書きかえると、この人だけの見方になります。
             </p>
           ) : (
-            relation.userId !== "owner" && (
+            relation.userId !== "owner" &&
+            !relation.userId.startsWith("guest:") && (
               <label className="flex w-full cursor-pointer flex-wrap items-center gap-x-1.5 text-sm">
                 <input
                   type="checkbox"

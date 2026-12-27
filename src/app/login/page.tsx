@@ -17,6 +17,7 @@ const nextPath = () => {
 const Page: React.FC = () => {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [code, setCode] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,7 +26,11 @@ const Page: React.FC = () => {
     setIsSending(true);
     setError(null);
     try {
-      await apiFetch("/api/login", "POST", { password, name: name.trim() });
+      await apiFetch("/api/login", "POST", {
+        password,
+        name: name.trim(),
+        code,
+      });
       window.location.href = nextPath();
     } catch (err) {
       setError(toMessage(err));
@@ -72,6 +77,27 @@ const Page: React.FC = () => {
             コメントに出ます。本名でなくてかまいません。
           </p>
         </div>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-mute hover:text-fog">
+            前に使ったことがある（引き継ぎコードを入れる）
+          </summary>
+          <label htmlFor="code" className="mt-3 mb-1 block font-bold">
+            引き継ぎコード
+          </label>
+          <input
+            id="code"
+            type="text"
+            autoComplete="off"
+            value={code}
+            maxLength={30}
+            aria-describedby="code-help"
+            onChange={(e) => setCode(e.target.value)}
+            className={textInput}
+          />
+          <p id="code-help" className="mt-1 text-mute">
+            自分のプロフィールで見られます。入れると、名前は書かなくてかまいません。
+          </p>
+        </details>
         <ErrorMessage message={error} />
         <button
           type="submit"
@@ -82,7 +108,7 @@ const Page: React.FC = () => {
         </button>
       </form>
       <p className="mt-8 text-sm text-mute">
-        記事やコメントを書くと、AIが返事を書くために、その内容と名前がGoogleのGeminiに送られます。住所や電話番号などは書かないでください。
+        記事・コメント・プロフィールや、記事に入れた画像は、AIが返事を書くためにGoogleのGeminiに送られ、Googleのサービス改善に使われることがあります。住所や電話番号、人の顔がはっきり写った写真などは入れないでください。
       </p>
     </main>
   );

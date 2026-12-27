@@ -28,6 +28,7 @@ const friendActions: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/users(\/describe|\/[^/]+\/(bio|post))?$/],
   ["PUT", /^\/api\/users\/[^/]+$/],
   ["DELETE", /^\/api\/users\/[^/]+$/],
+  ["PUT", /^\/api\/guests\/[^/]+$/],
 ];
 
 export const canFriendUse = (method: string, pathname: string): boolean => {

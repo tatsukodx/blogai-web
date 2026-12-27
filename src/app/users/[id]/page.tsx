@@ -11,8 +11,14 @@ import UserBio from "@/app/_components/UserBio";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton } from "@/app/_components/styles";
 import type { Post } from "@/app/_types/Post";
-import type { Author, Profile, UserWithCount } from "@/app/_types/User";
+import type {
+  Author,
+  GuestProfile,
+  Profile,
+  UserWithCount,
+} from "@/app/_types/User";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { profileHref } from "@/lib/mentions";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
 const Page: React.FC = () => {
@@ -20,6 +26,7 @@ const Page: React.FC = () => {
   const router = useRouter();
   const isOwner = useIsOwner();
   const { data: users, error } = useApi<UserWithCount[]>("/api/users");
+  const { data: guests } = useApi<GuestProfile[]>("/api/guests");
   const { data: profile } = useApi<Profile>("/api/profile");
   const { data: allPosts, error: postsError } = useApi<Post[]>(
     "/api/posts",
@@ -59,8 +66,8 @@ const Page: React.FC = () => {
           },
         ];
       }
-      const person = users.find((u) => u.id === userId);
-      return person ? [{ person, href: `/users/${userId}`, label }] : [];
+      const person = [...users, ...(guests ?? [])].find((u) => u.id === userId);
+      return person ? [{ person, href: profileHref(userId), label }] : [];
     },
   );
 

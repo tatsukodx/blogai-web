@@ -47,11 +47,7 @@ const PostContent: React.FC<Props> = ({ post, isFull, className }) => {
     splitMentions(part, people)
       .map(({ text, mention }) =>
         mention
-          ? decorate(
-              text,
-              "mention",
-              profileHref(encodeURIComponent(mention.id)),
-            )
+          ? decorate(text, "mention", profileHref(mention.id))
           : replaceHashtags(text, (name, whole) =>
               names.includes(name)
                 ? decorate(whole, "hashtag", hashtagHref(name))

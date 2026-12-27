@@ -5,9 +5,10 @@ import { cn } from "cn";
 import Avatar, { colorClass } from "@/app/_components/Avatar";
 import Bubbles from "@/app/_components/Bubbles";
 import type { Post } from "@/app/_types/Post";
-import type { Author, Profile, User } from "@/app/_types/User";
+import type { Author, GuestProfile, Profile, User } from "@/app/_types/User";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { profileHref } from "@/lib/mentions";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
 // 泳ぐ高さ・1周の秒数・スタート位置。順番に割り当てる
@@ -83,6 +84,7 @@ const Fish: React.FC<FishProps> = (props) => {
 // トップの水槽。ユーザーが魚になって泳ぎ、エサをあげると誰かが記事を書く
 const Aquarium: React.FC<{ posts: Post[] | null }> = ({ posts }) => {
   const { data: users } = useApi<User[]>("/api/users", true);
+  const { data: guests } = useApi<GuestProfile[]>("/api/guests", true);
   const { data: profile } = useApi<Profile>("/api/profile");
   const isOwner = useIsOwner();
   const [isFeeding, setIsFeeding] = useState(false);
@@ -167,6 +169,19 @@ const Aquarium: React.FC<{ posts: Post[] | null }> = ({ posts }) => {
           href={`/users/${user.id}`}
           index={i + 1}
           bubble={bubbleOf(user.id)}
+        />
+      ))}
+
+      {guests?.map((guest, i) => (
+        <Fish
+          key={guest.id}
+          icon={guest.icon}
+          color={guest.color}
+          image={guest.image}
+          name={guest.name}
+          href={profileHref(guest.id)}
+          index={(users?.length ?? 0) + i + 1}
+          bubble={bubbleOf(guest.id)}
         />
       ))}
 

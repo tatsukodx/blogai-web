@@ -4,12 +4,14 @@ import Avatar from "@/app/_components/Avatar";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton } from "@/app/_components/styles";
-import type { UserWithCount } from "@/app/_types/User";
+import type { GuestProfile, UserWithCount } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
+import { profileHref } from "@/lib/mentions";
 import { useApi } from "@/app/_utils/useApi";
 
 const Page: React.FC = () => {
   const { data: users, error } = useApi<UserWithCount[]>("/api/users", true);
+  const { data: guests } = useApi<GuestProfile[]>("/api/guests", true);
   const { data: settings, setData: setSettings } = useApi<{
     autoPost: boolean;
   }>("/api/activity");
@@ -84,6 +86,38 @@ const Page: React.FC = () => {
           </li>
         ))}
       </ul>
+
+      {!!guests?.length && (
+        <>
+          <h2 className="mt-8 mb-3 text-lg font-bold">友達</h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {guests.map((guest) => (
+              <li key={guest.id}>
+                <Link
+                  href={profileHref(guest.id)}
+                  className="flex h-full items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:-translate-y-0.5 hover:border-mute"
+                >
+                  <Avatar
+                    icon={guest.icon}
+                    color={guest.color}
+                    image={guest.image}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate font-bold">
+                      {guest.name}
+                    </span>
+                    {guest.bio && (
+                      <span className="line-clamp-2 text-sm text-mute">
+                        {guest.bio}
+                      </span>
+                    )}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </main>
   );
 };

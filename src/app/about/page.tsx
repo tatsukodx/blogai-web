@@ -1,14 +1,14 @@
 "use client";
 import { useState } from "react";
-import IconFields from "@/app/_components/IconFields";
 import PostList from "@/app/_components/PostList";
 import ProfileCard from "@/app/_components/ProfileCard";
+import ProfileForm from "@/app/_components/ProfileForm";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
-import { primaryButton, subButton, textInput } from "@/app/_components/styles";
+import { subButton } from "@/app/_components/styles";
 import type { Post } from "@/app/_types/Post";
 import { profileLimits, userIcons, type Profile } from "@/app/_types/User";
-import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { apiFetch } from "@/app/_utils/apiClient";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
 const ownerIcons = ["owner", ...userIcons] as const;
@@ -22,27 +22,16 @@ const Page: React.FC = () => {
   );
   const isOwner = useIsOwner();
   const [draft, setDraft] = useState<Profile | null>(null); // null は編集していない
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
 
   if (error) return <ErrorMessage message={error} />;
   if (!profile) return <Loading />;
 
   const posts = allPosts?.filter((p) => p.author.id === "owner");
 
-  const handleSubmit = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    setSaveError(null);
-    try {
-      setData(await apiFetch<Profile>("/api/profile", "PUT", draft));
-      setDraft(null);
-      window.dispatchEvent(new Event(activityEvent)); // 記事の名前も更新する
-    } catch (err) {
-      setSaveError(toMessage(err));
-    } finally {
-      setIsSaving(false);
-    }
+  const save = async () => {
+    setData(await apiFetch<Profile>("/api/profile", "PUT", draft));
+    setDraft(null);
+    window.dispatchEvent(new Event(activityEvent)); // 記事の名前も更新する
   };
 
   return (
@@ -53,60 +42,16 @@ const Page: React.FC = () => {
         posts={posts}
       >
         {draft ? (
-          <form onSubmit={handleSubmit} className="mt-4 space-y-5">
-            <div>
-              <label htmlFor="name" className="mb-1 block font-bold">
-                名前
-              </label>
-              <input
-                id="name"
-                type="text"
-                value={draft.name}
-                maxLength={profileLimits.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                className={textInput}
-              />
-            </div>
-            <div>
-              <label htmlFor="bio" className="mb-1 block font-bold">
-                自己紹介
-              </label>
-              <textarea
-                id="bio"
-                rows={4}
-                value={draft.bio}
-                maxLength={profileLimits.bio}
-                onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
-                className={textInput}
-              />
-            </div>
-            <IconFields
-              icons={ownerIcons}
-              value={draft}
-              onChange={(patch) => {
-                setDraft((prev) => prev && { ...prev, ...patch });
-                setSaveError(null);
-              }}
-              onError={setSaveError}
-            />
-            <ErrorMessage message={saveError} />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={isSaving}
-                className={primaryButton}
-              >
-                {isSaving ? "保存中..." : "保存"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraft(null)}
-                className={subButton}
-              >
-                やめる
-              </button>
-            </div>
-          </form>
+          <ProfileForm
+            icons={ownerIcons}
+            nameLimit={profileLimits.name}
+            draft={draft}
+            onChange={(patch) =>
+              setDraft((prev) => prev && { ...prev, ...patch })
+            }
+            onSave={save}
+            onCancel={() => setDraft(null)}
+          />
         ) : (
           <>
             <p className="mt-2 leading-relaxed break-words whitespace-pre-wrap">
@@ -115,10 +60,7 @@ const Page: React.FC = () => {
             {isOwner && (
               <button
                 type="button"
-                onClick={() => {
-                  setSaveError(null);
-                  setDraft(profile);
-                }}
+                onClick={() => setDraft(profile)}
                 className={`${subButton} mt-4`}
               >
                 プロフィールを編集

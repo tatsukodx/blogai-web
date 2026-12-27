@@ -51,5 +51,9 @@ export const findMentions = (text: string, people: Mention[]): Mention[] => [
   ).values(),
 ];
 
-export const profileHref = (id: string) =>
-  id === "owner" ? "/about" : `/users/${id}`;
+export const profileHref = (id: string) => {
+  if (id === "owner") return "/about";
+  return id.startsWith("guest:")
+    ? `/friends/${encodeURIComponent(id.slice("guest:".length))}`
+    : `/users/${encodeURIComponent(id)}`;
+};

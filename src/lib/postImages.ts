@@ -28,6 +28,8 @@ export const findImages = (content: string) =>
 // 画像を、別の文字に置き換える
 export const replaceImages = (
   content: string,
-  replace: (alt: string) => string,
+  replace: (alt: string, url: string) => string,
 ): string =>
-  content.replace(new RegExp(inContent, "g"), (_, alt: string) => replace(alt));
+  content.replace(new RegExp(inContent, "g"), (_, alt: string, url: string) =>
+    replace(alt, url),
+  );

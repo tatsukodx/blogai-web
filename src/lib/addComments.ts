@@ -6,6 +6,7 @@ import {
   writeReplies,
 } from "@/lib/aiWriter";
 import { GeminiError } from "@/lib/gemini";
+import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
 import { readSocial, updateSocial, type Social } from "@/lib/social";
@@ -19,7 +20,7 @@ const writing = (globalForComments.writingComments ??= new Map());
 const findPost = async (postId: string) => {
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    select: { id: true, title: true, content: true },
+    select: { id: true, title: true, content: true, coverImageURL: true },
   });
   if (!post) throw new GeminiError("投稿記事が見つかりませんでした", 404);
   return post;
@@ -27,7 +28,7 @@ const findPost = async (postId: string) => {
 
 const run = async (postId: string, count: number): Promise<Social> => {
   const post = await findPost(postId);
-
+  await noteImages(post);
   const social = await readSocial();
   const readers = pickReaders(social, postId, post.content, count);
   if (readers.length === 0) {
@@ -91,6 +92,7 @@ export const addReplies = async (
   viewerId: string,
 ): Promise<Social> => {
   const post = await findPost(postId);
+  await noteImages(post);
   const social = await readSocial();
   const comment = social.comments[postId]?.find(
     (c) =>

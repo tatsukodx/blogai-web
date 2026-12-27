@@ -4,6 +4,7 @@ import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
 import { denyIfTooMany, getSession, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
+import { ensureGuest } from "@/lib/guests";
 import { updateSocial } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
@@ -32,9 +33,9 @@ export const POST = async (req: Request) => {
     if (session.role !== "owner") {
       const viewerId = viewerIdOf(session);
       try {
+        await ensureGuest(session);
         await updateSocial((social) => {
           social.authors[post.id] = viewerId;
-          social.guests[viewerId] = session.name;
         });
       } catch (e) {
         // 書いた人を記録できなければ、管理人の記事に見えてしまうので取り消す

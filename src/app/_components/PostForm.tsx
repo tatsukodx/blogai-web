@@ -172,6 +172,8 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
         </div>
         {images.length > 0 && (
           <p className="mt-1 text-sm text-mute">
+            AIのユーザーたちも画像を見て、コメントします（1つの記事で3枚まで）。
+            <br />
             本文の「![画像](...)」の行が画像になります。行ごと動かせば、位置を変えられます。
           </p>
         )}

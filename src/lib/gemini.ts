@@ -49,10 +49,12 @@ const callModel = async (model: string, apiKey: string, body: string) => {
 };
 
 // instruction: AIへの指示 / input: 材料になる文章 / schema: 返してほしいJSONの形
+// images: 見てほしい画像 (省略できる)
 export const generateJson = async (
   instruction: string,
   input: string,
   schema: object,
+  images: { data: Buffer; type: string }[] = [],
 ): Promise<unknown> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -71,10 +73,22 @@ export const generateJson = async (
   }
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: instruction }] },
-    contents: [{ role: "user", parts: [{ text: input }] }],
+    contents: [
+      {
+        role: "user",
+        parts: [
+          ...images.map(({ data, type }) => ({
+            inlineData: { mimeType: type, data: data.toString("base64") },
+          })),
+          { text: input },
+        ],
+      },
+    ],
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: schema,
+      // 画像は中くらいの細かさで見る (1枚あたり約560トークン。指定しないと約2倍)
+      ...(images.length > 0 && { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" }),
     },
   });
 

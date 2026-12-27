@@ -28,7 +28,10 @@ const Header: React.FC = () => {
     router.refresh(); // 画面が覚えているログインの状態を消す
   };
 
-  const links = session?.role === "owner" ? ownerLinks : friendLinks;
+  const links =
+    session?.role === "owner"
+      ? ownerLinks
+      : [...friendLinks, { href: `/friends/${session?.id}`, label: "自分" }];
   return (
     <header className="bg-ink py-2.5">
       <div

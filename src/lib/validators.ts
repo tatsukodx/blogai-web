@@ -4,6 +4,8 @@ import {
   userLimits,
   type Relation,
   type UserInput,
+  profileLimits,
+  type UserColor,
 } from "@/app/_types/User";
 import { isHashtagName } from "@/lib/hashtags";
 import { isUploadedImage } from "@/lib/postImages";
@@ -137,4 +139,40 @@ export const parseUserInput = (body: unknown): UserInput | null => {
     color,
     image,
   };
+};
+
+// プロフィールの入力チェック。管理人と友達で共通 (選べるアイコンと名前の長さだけ違う)
+export const parseProfile = <Icon extends string>(
+  body: unknown,
+  icons: readonly Icon[],
+  nameLimit: number,
+) => {
+  const data = (body ?? {}) as Record<string, unknown>;
+  const { image } = data;
+  const icon = icons.find((i) => i === data.icon);
+  const color = (Object.keys(userColors) as UserColor[]).find(
+    (c) => c === data.color,
+  );
+  if (
+    typeof data.name !== "string" ||
+    typeof data.bio !== "string" ||
+    !icon ||
+    !color ||
+    (image !== null && typeof image !== "string")
+  ) {
+    return { message: "リクエストの形式が正しくありません" };
+  }
+  const name = data.name.replace(/[\s\p{C}]+/gu, " ").trim();
+  const bio = data.bio.trim();
+  if (!name || name.length > nameLimit) {
+    return {
+      message: `名前は1文字以上${nameLimit}文字以内で入力してください。`,
+    };
+  }
+  if (bio.length > profileLimits.bio) {
+    return {
+      message: `自己紹介は${profileLimits.bio}文字以内で入力してください。`,
+    };
+  }
+  return { input: { name, bio, icon, color, image }, message: "" };
 };

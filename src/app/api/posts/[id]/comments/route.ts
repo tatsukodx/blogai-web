@@ -3,6 +3,7 @@ import { userLimits } from "@/app/_types/User";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { getSession, viewerIdOf } from "@/lib/auth";
 import { countUp, todayInJapan } from "@/lib/counter";
+import { ensureGuest } from "@/lib/guests";
 import { prisma } from "@/lib/prisma";
 import { toComments, updateSocial } from "@/lib/social";
 
@@ -43,6 +44,7 @@ export const POST = async (req: Request, { params }: Context) => {
     if ((await prisma.post.count({ where: { id } })) === 0) {
       return errorResponse("投稿記事が見つかりませんでした", 404);
     }
+    const guest = await ensureGuest(session);
     const commentId = crypto.randomUUID();
     const comments = await updateSocial((social) => {
       const list = social.comments[id] ?? [];
@@ -53,7 +55,7 @@ export const POST = async (req: Request, { params }: Context) => {
           id: commentId,
           ...(isOwner
             ? { userId: "owner" }
-            : { userId: viewerId, guestName: session.name }),
+            : { userId: viewerId, guestName: guest?.name ?? session.name }),
           text,
           createdAt: new Date().toISOString(),
           likes: [],

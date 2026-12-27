@@ -8,6 +8,7 @@ import { primaryButton, subButton, textInput } from "@/app/_components/styles";
 import {
   userIcons,
   userLimits,
+  type GuestProfile,
   type User,
   type UserInput,
 } from "@/app/_types/User";
@@ -30,6 +31,7 @@ type Props = {
 const UserForm: React.FC<Props> = (props) => {
   const { initial, submitLabel, backHref, userId, onSubmit } = props;
   const { data: users } = useApi<User[]>("/api/users");
+  const { data: guests } = useApi<GuestProfile[]>("/api/guests");
   const [input, setInput] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -154,6 +156,7 @@ const UserForm: React.FC<Props> = (props) => {
         </summary>
         <RelationFields
           users={users?.filter((u) => u.id !== userId) ?? []}
+          guests={guests ?? []}
           relations={input.relations}
           onChange={(relations) => change({ relations })}
         />

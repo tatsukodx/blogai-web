@@ -21,7 +21,7 @@ const AuthorLine: React.FC<Props> = ({ author, createdAt }) => {
   );
   return (
     <div className="flex items-center gap-2">
-      {author.icon !== "unknown" ? (
+      {author.id !== "guest" && author.id !== "unknown" ? (
         <Link href={href} className="min-w-0 hover:underline">
           {name}
         </Link>
@@ -29,7 +29,7 @@ const AuthorLine: React.FC<Props> = ({ author, createdAt }) => {
         name
       )}
       {author.isAi && <AiBadge />}
-      {author.id === "guest" && (
+      {author.id.startsWith("guest") && (
         <span className="rounded bg-line px-1.5 text-xs text-mute">友達</span>
       )}
       <time

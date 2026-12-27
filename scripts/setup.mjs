@@ -158,8 +158,10 @@ try {
   await insert("StoredImage", images);
   if (social) {
     await client.query(
-      `INSERT INTO "AppState" ("id", "value") VALUES ('social', $1)`,
-      [JSON.stringify(social)],
+      `INSERT INTO "AppState" ("id", "version", "value") VALUES ('social', $1, $2)`,
+      // 番号は今の時刻から始める。引っ越し直しても必ず前より大きくなり、
+      // 動いているサーバーが覚えている古い内容と取り違えない
+      [Math.floor(Date.now() / 1000), JSON.stringify(social)],
     );
   }
   await client.query("COMMIT");

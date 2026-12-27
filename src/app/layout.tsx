@@ -27,7 +27,7 @@ const RootLayout = async ({ children }: Props) => {
     <html lang="ja">
       <body className="bg-ink text-fog">
         <SessionProvider
-          session={session && { role: session.role, name: session.name }}
+          session={session && { role: session.role, id: session.id }}
         >
           <Header />
           <div className="mx-4 mt-4 mb-28 max-w-2xl md:mx-auto">{children}</div>

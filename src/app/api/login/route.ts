@@ -8,6 +8,12 @@ import {
   sessionCookie,
   sessionDays,
 } from "@/lib/session";
+import {
+  cleanName,
+  ensureGuest,
+  findGuestByCode,
+  isNameUsed,
+} from "@/lib/guests";
 import { readSocial } from "@/lib/social";
 
 const maxFailures = 10; // 15分間に間違えてよい回数
@@ -18,6 +24,7 @@ export const POST = async (req: Request) => {
   const body = (await readJson(req)) as {
     password?: unknown;
     name?: unknown;
+    code?: unknown; // 引き継ぎコード (前に使ったことがある友達だけ)
   } | null;
   if (typeof body?.password !== "string" || typeof body.name !== "string") {
     return errorResponse("リクエストの形式が正しくありません", 400);
@@ -40,9 +47,19 @@ export const POST = async (req: Request) => {
     }
 
     const social = await readSocial();
+    let id: string = crypto.randomUUID();
     let name = social.owner.name;
-    if (role === "friend") {
-      name = body.name.replace(/[\s\p{C}]+/gu, " ").trim();
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    if (role === "friend" && code) {
+      const found = findGuestByCode(social, code);
+      if (!found) {
+        await countUp(failureId, lockMinutes);
+        return errorResponse("引き継ぎコードが違います", 401);
+      }
+      id = found[0].slice("guest:".length);
+      name = found[1].name;
+    } else if (role === "friend") {
+      name = cleanName(body.name);
       if (!name || name.length > guestNameLimit) {
         return errorResponse(
           `名前を1〜${guestNameLimit}文字で入力してください`,
@@ -50,24 +67,23 @@ export const POST = async (req: Request) => {
         );
       }
       // なりすましを防ぐ
-      const used = [social.owner, ...social.users].map((u) => u.name);
-      if (used.includes(name)) {
-        return errorResponse("その名前はブログの住人が使っています", 400);
+      if (isNameUsed(social, name)) {
+        return errorResponse(
+          "その名前はもう使われています。本人なら、引き継ぎコードも入れてください",
+          400,
+        );
       }
+      await ensureGuest({ role, id, name });
     }
     await removeOldCounters();
     const res = NextResponse.json({ role });
-    res.cookies.set(
-      sessionCookie,
-      createToken({ role, id: crypto.randomUUID(), name }),
-      {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: sessionDays * 24 * 60 * 60,
-      },
-    );
+    res.cookies.set(sessionCookie, createToken({ role, id, name }), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: sessionDays * 24 * 60 * 60,
+    });
     return res;
   } catch (e) {
     console.error(e);

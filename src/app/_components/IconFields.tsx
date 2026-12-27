@@ -5,7 +5,8 @@ import { subButton } from "@/app/_components/styles";
 import { userColors, type UserColor, type UserIcon } from "@/app/_types/User";
 import { resizeToSquare } from "@/app/_utils/resizeToSquare";
 
-const iconLabels: Record<UserIcon | "owner", string> = {
+const iconLabels: Record<UserIcon | "owner" | "unknown", string> = {
+  unknown: "人",
   owner: "最初の画像",
   seedling: "芽",
   hammer: "金づち",
@@ -45,7 +46,9 @@ type Props<Icon> = {
 };
 
 // アイコンと色を選ぶ欄。AIユーザーと自分のプロフィールで共通
-const IconFields = <Icon extends UserIcon | "owner">(props: Props<Icon>) => {
+const IconFields = <Icon extends UserIcon | "owner" | "unknown">(
+  props: Props<Icon>,
+) => {
   const { icons, value, onChange, onError } = props;
 
   const chooseImage = async (e: React.ChangeEvent<HTMLInputElement>) => {

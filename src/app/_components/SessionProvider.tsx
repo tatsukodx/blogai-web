@@ -2,7 +2,7 @@
 import { createContext, useContext } from "react";
 import type { Role } from "@/lib/session";
 
-type ClientSession = { role: Role; name: string } | null;
+type ClientSession = { role: Role; id: string } | null;
 
 const SessionContext = createContext<ClientSession>(null);
 

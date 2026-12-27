@@ -3,6 +3,7 @@ import type { Post } from "@/app/_types/Post";
 import type {
   Author,
   Comment,
+  Guest,
   Message,
   Profile,
   User,
@@ -28,7 +29,8 @@ export type Social = {
   owner: Profile; // 管理人 (自分)
   users: User[];
   authors: Record<string, string>; // 記事ID → 書いた人のID (管理人の記事は入れない)
-  guests: Record<string, string>; // 友達の "guest:ID" → 記事に出す名前
+  guests: Record<string, Guest>; // 友達の "guest:ID" → プロフィール
+  imageNotes: Record<string, string>; // 記事の画像のURL → AIが見て書いた説明
   likes: Record<string, string[]>; // 記事ID → いいねした人のID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
   dms: Record<string, Message[]>; // ユーザーのID → DM のやりとり
@@ -49,6 +51,7 @@ const initialSocial = (): Social => ({
   users: defaultUsers,
   authors: {},
   guests: {},
+  imageNotes: {},
   likes: {},
   comments: {},
   dms: {},
@@ -73,6 +76,24 @@ const complete = (saved: Partial<Social>): Social => {
       relations: u.relations ?? [],
       bio: u.bio ?? "",
     })),
+  );
+  // 前の版では、友達は名前の文字だけを保存していた
+  social.guests = Object.fromEntries(
+    Object.entries(social.guests as Record<string, Guest | string>).map(
+      ([guestId, guest]) => [
+        guestId,
+        typeof guest === "string"
+          ? {
+              name: guest,
+              bio: "",
+              icon: "unknown",
+              color: "slate",
+              image: null,
+              code: "",
+            }
+          : guest,
+      ],
+    ),
   );
   return social;
 };
@@ -151,12 +172,13 @@ export const toAuthor = (
     };
   }
   if (userId.startsWith("guest:")) {
+    const guest = social.guests[userId];
     return {
-      id: "guest",
-      name: guestName ?? social.guests[userId] ?? "友達",
-      icon: "unknown",
-      color: "slate",
-      image: null,
+      id: guest ? userId : "guest", // "guest" はプロフィールの無い人
+      name: guest?.name ?? guestName ?? "友達",
+      icon: guest?.icon ?? "unknown",
+      color: guest?.color ?? "slate",
+      image: guest?.image ?? null,
       isAi: false,
     };
   }
@@ -184,6 +206,7 @@ export const toAuthor = (
 export const mentionable = (social: Social) => [
   ...social.users,
   { id: "owner", name: social.owner.name },
+  ...Object.entries(social.guests).map(([id, { name }]) => ({ id, name })),
 ];
 
 // コメントを書いた人の名前

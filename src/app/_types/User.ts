@@ -32,7 +32,7 @@ export const userColors = {
 } as const;
 export type UserColor = keyof typeof userColors;
 
-// ほかのユーザーとの関係。userId が "owner" なら管理人との関係
+// ほかのユーザーとの関係。userId が "owner" なら管理人、"guest:ID" なら友達との関係
 export type Relation = {
   userId: string;
   label: string; // 「友達」「学校の同じ部」など
@@ -119,6 +119,21 @@ export type Profile = {
   icon: UserIcon | "owner"; // "owner" は最初から付いている画像
   color: UserColor;
   image: string | null;
+};
+// 友達のプロフィール。code は、別の端末で続きから使うためのコード
+export type Guest = {
+  name: string;
+  bio: string;
+  icon: UserIcon | "unknown";
+  color: UserColor;
+  image: string | null;
+  code: string;
+};
+// API が返す形。code は本人と管理人にだけ見せる
+export type GuestProfile = Omit<Guest, "code"> & {
+  id: string;
+  code?: string;
+  canEdit: boolean;
 };
 export const profileLimits = { name: 20, bio: 200 };
 export const guestNameLimit = 15; // 友達の名前
