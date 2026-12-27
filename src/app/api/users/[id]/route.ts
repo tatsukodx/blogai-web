@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
-import { denyUnlessCanEditUser } from "@/lib/auth";
+import { denyUnlessCanEditUser, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
 import { toClientUser } from "@/lib/clientUser";
 import { removeDmImages } from "@/lib/dm";
+import {
+  applyGroupChanges,
+  checkGroupChanges,
+  parseGroupChanges,
+} from "@/lib/groupChanges";
 import { isSameGroup } from "@/lib/groups";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseUserInput, validateUser } from "@/lib/validators";
@@ -15,14 +20,21 @@ export const PUT = async (req: Request, { params }: Context) => {
   const { id } = await params;
   const denied = await denyUnlessCanEditUser(id);
   if (denied) return denied;
-  const input = parseUserInput(await readJson(req));
-  if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
+  const body = await readJson(req);
+  const input = parseUserInput(body);
+  // 本人の所属は input のほうを使う
+  const others = parseGroupChanges(body)?.filter((o) => o.userId !== id);
+  if (!input || !others)
+    return errorResponse("リクエストの形式が正しくありません", 400);
   const message = validateUser(input);
   if (message) return errorResponse(message, 400);
 
   try {
-    const current = (await readSocial()).users.find((u) => u.id === id);
+    const before = await readSocial();
+    const current = before.users.find((u) => u.id === id);
     if (!current) return errorResponse("ユーザーが見つかりませんでした", 404);
+    const groupError = checkGroupChanges(before, others, await getViewerId());
+    if (groupError) return errorResponse(groupError, 400);
     const image = await saveAvatar(id, input.image, current.image);
     if (image === undefined) {
       return errorResponse("アイコン画像を読み取れませんでした", 400);
@@ -30,6 +42,7 @@ export const PUT = async (req: Request, { params }: Context) => {
     const user = await updateSocial((social) => {
       const index = social.users.findIndex((u) => u.id === id);
       if (index < 0) return null;
+      applyGroupChanges(social, others);
       // 相互の関係を消したら、相手側からも消す (片方だけの関係なら自分だけ)
       const removedIds = social.users[index].relations
         .filter((r) => r.auto || r.mutual !== false)

@@ -53,6 +53,11 @@ export type UserInput = {
   image: string | null;
 };
 
+// 編集画面から、ほかのユーザーの所属も一緒に変えるときの1人分
+export type GroupChange = { userId: string; groups: string[] };
+// 追加や編集のときに API へ送る形
+export type UserRequest = UserInput & { others: GroupChange[] };
+
 export type User = UserInput & {
   id: string;
   createdBy?: string; // 作った友達の "guest:ID"。管理人が作ったなら無い

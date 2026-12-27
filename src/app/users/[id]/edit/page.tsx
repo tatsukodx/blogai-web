@@ -2,7 +2,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import UserForm from "@/app/_components/UserForm";
-import type { UserInput, UserWithCount } from "@/app/_types/User";
+import type { UserRequest, UserWithCount } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { useApi } from "@/app/_utils/useApi";
 
@@ -22,7 +22,7 @@ const Page: React.FC = () => {
     );
   }
 
-  const updateUser = async (input: UserInput) => {
+  const updateUser = async (input: UserRequest) => {
     await apiFetch(`/api/users/${id}`, "PUT", input);
     router.push(`/users/${id}`);
   };

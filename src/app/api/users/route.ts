@@ -4,6 +4,11 @@ import { canEditUser, getSession, getViewerId, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { toClientUser } from "@/lib/clientUser";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
+import {
+  applyGroupChanges,
+  checkGroupChanges,
+  parseGroupChanges,
+} from "@/lib/groupChanges";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseUserInput, validateUser } from "@/lib/validators";
 
@@ -41,8 +46,11 @@ export const POST = async (req: Request) => {
   if (!session) return errorResponse("ログインし直してください", 401);
   const isOwner = session.role === "owner";
   const viewerId = viewerIdOf(session);
-  const input = parseUserInput(await readJson(req));
-  if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
+  const body = await readJson(req);
+  const input = parseUserInput(body);
+  const others = parseGroupChanges(body);
+  if (!input || !others)
+    return errorResponse("リクエストの形式が正しくありません", 400);
   const message = validateUser(input);
   if (message) return errorResponse(message, 400);
 
@@ -57,7 +65,10 @@ export const POST = async (req: Request) => {
         ? `1人が作れるユーザーは${userLimits.countPerFriend}人までです`
         : null;
     };
-    const early = overMessage((await readSocial()).users);
+    const current = await readSocial();
+    const early =
+      overMessage(current.users) ??
+      checkGroupChanges(current, others, viewerId);
     if (early) return errorResponse(early, 400);
     const id = crypto.randomUUID();
     const image = await saveAvatar(id, input.image, null);
@@ -67,6 +78,7 @@ export const POST = async (req: Request) => {
     const result = await updateSocial((social) => {
       const over = overMessage(social.users);
       if (over) return { error: over };
+      applyGroupChanges(social, others);
       const added: User = {
         ...input,
         id,

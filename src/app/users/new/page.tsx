@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import UserForm from "@/app/_components/UserForm";
-import type { User, UserInput } from "@/app/_types/User";
+import type { User, UserInput, UserRequest } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
 
 const emptyUser: UserInput = {
@@ -18,7 +18,7 @@ const emptyUser: UserInput = {
 
 const Page: React.FC = () => {
   const router = useRouter();
-  const createUser = async (input: UserInput) => {
+  const createUser = async (input: UserRequest) => {
     const user = await apiFetch<User>("/api/users", "POST", input);
     router.push(`/users/${user.id}`);
   };

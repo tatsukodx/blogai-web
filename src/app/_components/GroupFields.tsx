@@ -3,21 +3,77 @@ import { useState } from "react";
 import { cn } from "cn";
 import Avatar from "@/app/_components/Avatar";
 import { subButton, textInput } from "@/app/_components/styles";
-import { userLimits, type Relation, type User } from "@/app/_types/User";
+import {
+  userLimits,
+  type Relation,
+  type UserWithCount,
+} from "@/app/_types/User";
 import { cleanGroupName, groupNames } from "@/lib/groups";
 
 type Props = {
-  users: User[]; // 本人は除く
+  users: UserWithCount[]; // 本人は除く。まだ保存していない変更も入っている
+  savedNames: string[]; // 保存してある所属の名前 (全員を外しても、欄を残すため)
+  onChangeOther: (userId: string, groups: string[]) => void;
   groups: string[];
   relations: Relation[];
   onChange: (patch: { groups?: string[]; relations?: Relation[] }) => void;
 };
 
+// ほかのユーザーを、この所属に入れたり外したりするボタン
+const MemberButtons: React.FC<
+  Pick<Props, "users" | "onChangeOther"> & { name: string }
+> = ({ users, onChangeOther, name }) => (
+  <div
+    role="group"
+    aria-label={`${name}のメンバー`}
+    className="mt-2 flex flex-wrap gap-1.5"
+  >
+    {users.map((user) => {
+      const isIn = user.groups.includes(name);
+      const isFull = !isIn && user.groups.length >= userLimits.groups;
+      return (
+        <button
+          key={user.id}
+          type="button"
+          aria-pressed={isIn}
+          disabled={!user.canEdit || isFull}
+          title={
+            !user.canEdit
+              ? "変えられるのは、自分が作ったユーザーだけです"
+              : isFull
+                ? `所属は1人${userLimits.groups}つまでです`
+                : undefined
+          }
+          onClick={() =>
+            onChangeOther(
+              user.id,
+              isIn
+                ? user.groups.filter((g) => g !== name)
+                : [...user.groups, name],
+            )
+          }
+          className={cn(
+            "cursor-pointer rounded-full border px-2.5 py-1 text-sm transition disabled:cursor-not-allowed disabled:opacity-40",
+            isIn
+              ? "border-accent/60 bg-accent/15 font-bold text-accent"
+              : "border-line text-mute hover:border-mute",
+          )}
+        >
+          {isIn ? "✓ " : "＋ "}
+          {user.name}
+        </button>
+      );
+    })}
+  </div>
+);
+
 // 所属を選び、同じ所属の人それぞれへの接し方を書く欄
 const GroupFields: React.FC<Props> = (props) => {
-  const { users, groups, relations, onChange } = props;
+  const { users, savedNames, onChangeOther, groups, relations, onChange } =
+    props;
   const [newName, setNewName] = useState("");
-  const names = [...new Set([...groupNames(users), ...groups])];
+  const names = [...new Set([...savedNames, ...groupNames(users), ...groups])];
+  const otherNames = names.filter((name) => !groups.includes(name));
   const isFull = groups.length >= userLimits.groups;
 
   const toggle = (name: string) =>
@@ -121,10 +177,18 @@ const GroupFields: React.FC<Props> = (props) => {
           <section key={name} className="rounded-2xl border border-line p-3">
             <h3 className="font-bold">{name}</h3>
             <p className="text-sm text-mute">
-              {members.length === 0
-                ? "まだほかの人がいません。ほかのユーザーの編集画面でも、この所属を選んでください。"
-                : "仲間への接し方や呼び方を書けます。空なら「同じ所属の仲間」としてだけ扱います。"}
+              名前を押すと、ほかの人もこの所属に入れたり外したりできます。
             </p>
+            <MemberButtons
+              name={name}
+              users={users}
+              onChangeOther={onChangeOther}
+            />
+            {shown.length > 0 && (
+              <p className="mt-4 text-sm text-mute">
+                仲間への接し方や呼び方を書けます。空なら「同じ所属の仲間」としてだけ扱います。
+              </p>
+            )}
             {shown.map((user) => {
               const relation = relations.find((r) => r.userId === user.id);
               return (
@@ -159,6 +223,24 @@ const GroupFields: React.FC<Props> = (props) => {
           </section>
         );
       })}
+
+      {otherNames.length > 0 && (
+        <details className="rounded-2xl border border-line p-3">
+          <summary className="cursor-pointer text-sm font-bold">
+            この人が入っていない所属のメンバーも編集する
+          </summary>
+          {otherNames.map((name) => (
+            <div key={name} className="mt-3">
+              <h3 className="text-sm font-bold">{name}</h3>
+              <MemberButtons
+                name={name}
+                users={users}
+                onChangeOther={onChangeOther}
+              />
+            </div>
+          ))}
+        </details>
+      )}
     </div>
   );
 };

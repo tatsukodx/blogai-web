@@ -9,8 +9,9 @@ import {
   userIcons,
   userLimits,
   type GuestProfile,
-  type User,
   type UserInput,
+  type UserRequest,
+  type UserWithCount,
 } from "@/app/_types/User";
 import { toMessage } from "@/app/_utils/apiClient";
 import DescribeBox from "@/app/_components/DescribeBox";
@@ -18,7 +19,7 @@ import GroupFields from "@/app/_components/GroupFields";
 import IconFields from "@/app/_components/IconFields";
 import RelationFields from "@/app/_components/RelationFields";
 import { useApi } from "@/app/_utils/useApi";
-import { isSameGroup } from "@/lib/groups";
+import { groupNames, isSameGroup } from "@/lib/groups";
 import { validateUser } from "@/lib/validators";
 
 type Props = {
@@ -26,15 +27,17 @@ type Props = {
   submitLabel: string;
   backHref: string;
   userId?: string; // 編集のときだけ、本人のID
-  onSubmit: (input: UserInput) => Promise<void>;
+  onSubmit: (input: UserRequest) => Promise<void>;
 };
 
 // ユーザーの追加と編集の両方で使うフォーム
 const UserForm: React.FC<Props> = (props) => {
   const { initial, submitLabel, backHref, userId, onSubmit } = props;
-  const { data: users } = useApi<User[]>("/api/users");
+  const { data: users } = useApi<UserWithCount[]>("/api/users");
   const { data: guests } = useApi<GuestProfile[]>("/api/guests");
   const [input, setInput] = useState(initial);
+  // 所属を変えた、ほかのユーザー (ユーザーのID → 新しい所属)
+  const [changed, setChanged] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const change = (patch: Partial<UserInput>) => {
@@ -42,7 +45,22 @@ const UserForm: React.FC<Props> = (props) => {
     setError(null);
   };
 
-  const others = users?.filter((u) => u.id !== userId) ?? [];
+  const saved = users?.filter((u) => u.id !== userId) ?? [];
+  const others = saved.map((u) => ({
+    ...u,
+    groups: changed[u.id] ?? u.groups,
+  }));
+  const changeOther = (id: string, groups: string[]) => {
+    const before = saved.find((u) => u.id === id)?.groups ?? [];
+    const isSame =
+      before.length === groups.length &&
+      before.every((g) => groups.includes(g));
+    setChanged(({ [id]: _, ...rest }) =>
+      isSame ? rest : { ...rest, [id]: groups },
+    );
+    setError(null);
+  };
+  const changedNames = others.filter((u) => changed[u.id]).map((u) => u.name);
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -51,7 +69,13 @@ const UserForm: React.FC<Props> = (props) => {
     if (message) return;
     setIsSaving(true);
     try {
-      await onSubmit(input);
+      await onSubmit({
+        ...input,
+        others: Object.entries(changed).map(([id, groups]) => ({
+          userId: id,
+          groups,
+        })),
+      });
     } catch (err) {
       setError(toMessage(err));
       setIsSaving(false);
@@ -155,6 +179,8 @@ const UserForm: React.FC<Props> = (props) => {
         <h2 className="mb-2 font-bold">所属（なくてもOK）</h2>
         <GroupFields
           users={others}
+          savedNames={groupNames(saved)}
+          onChangeOther={changeOther}
           groups={input.groups}
           relations={input.relations}
           onChange={change}
@@ -179,6 +205,11 @@ const UserForm: React.FC<Props> = (props) => {
         />
       </details>
 
+      {changedNames.length > 0 && (
+        <p className="rounded-xl border border-accent/40 px-3 py-2 text-sm">
+          保存すると、{changedNames.join("、")}の所属も変わります。
+        </p>
+      )}
       <ErrorMessage message={error} />
       <div className="flex gap-2">
         <button type="submit" disabled={isSaving} className={primaryButton}>
