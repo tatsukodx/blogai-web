@@ -3,7 +3,7 @@ import { addCalledComments } from "@/lib/addComments";
 import { removeUnusedImages } from "@/lib/cleanImages";
 import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
-import { denyUnlessOwner } from "@/lib/auth";
+import { denyUnlessCanEditPost } from "@/lib/auth";
 import { errorResponse, hasPrismaCode, readJson } from "@/lib/apiError";
 import { removePostData } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
@@ -12,9 +12,9 @@ type Context = { params: Promise<{ id: string }> };
 
 // [PUT] /api/admin/posts/[id] 投稿記事の変更
 export const PUT = async (req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
+  const denied = await denyUnlessCanEditPost(id);
+  if (denied) return denied;
   const input = parsePostInput(await readJson(req));
   if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
   const message = Object.values(validatePost(input))[0];
@@ -49,9 +49,9 @@ export const PUT = async (req: Request, { params }: Context) => {
 
 // [DELETE] /api/admin/posts/[id] 投稿記事の削除
 export const DELETE = async (_req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
+  const denied = await denyUnlessCanEditPost(id);
+  if (denied) return denied;
   try {
     const post = await prisma.post.delete({ where: { id } });
     await removeUnusedImages(post);

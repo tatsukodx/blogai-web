@@ -27,7 +27,8 @@ export type StoredComment = {
 export type Social = {
   owner: Profile; // 管理人 (自分)
   users: User[];
-  authors: Record<string, string>; // 記事ID → 書いたユーザーのID
+  authors: Record<string, string>; // 記事ID → 書いた人のID (管理人の記事は入れない)
+  guests: Record<string, string>; // 友達の "guest:ID" → 記事に出す名前
   likes: Record<string, string[]>; // 記事ID → いいねした人のID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
   dms: Record<string, Message[]>; // ユーザーのID → DM のやりとり
@@ -47,6 +48,7 @@ const initialSocial = (): Social => ({
   },
   users: defaultUsers,
   authors: {},
+  guests: {},
   likes: {},
   comments: {},
   dms: {},
@@ -151,7 +153,7 @@ export const toAuthor = (
   if (userId.startsWith("guest:")) {
     return {
       id: "guest",
-      name: guestName ?? "友達",
+      name: guestName ?? social.guests[userId] ?? "友達",
       icon: "unknown",
       color: "slate",
       image: null,
@@ -219,7 +221,13 @@ export const toComments = (
 
 type BasePost = Omit<
   Post,
-  "author" | "mentions" | "likeCount" | "liked" | "likedBy" | "commentCount"
+  | "author"
+  | "mentions"
+  | "canEdit"
+  | "likeCount"
+  | "liked"
+  | "likedBy"
+  | "commentCount"
 >;
 
 // DB の記事に、書いた人・いいね・コメント数を付け足す
@@ -233,6 +241,7 @@ export const withSocial = (
     ...post,
     author: toAuthor(social, social.authors[post.id]),
     mentions: findMentions(post.content, mentionable(social)),
+    canEdit: viewerId === "me" || social.authors[post.id] === viewerId,
     likeCount: likes.length,
     liked: likes.includes(viewerId),
     likedBy: likes.flatMap(

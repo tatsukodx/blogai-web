@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { denyUnlessOwner } from "@/lib/auth";
+import { denyIfTooMany } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postImageFolder } from "@/lib/cleanImages";
 
@@ -7,7 +7,7 @@ const maxBytes = 4 * 1024 * 1024; // 4MB (画面側で小さくしてから送�
 
 // [POST] /api/admin/images 画像ファイルを受け取って保存し、URLを返す
 export const POST = async (req: Request) => {
-  const denied = await denyUnlessOwner();
+  const denied = await denyIfTooMany("image");
   if (denied) return denied;
   if (Number(req.headers.get("content-length")) > maxBytes) {
     return errorResponse("画像が大きすぎます（4MBまで）", 413);

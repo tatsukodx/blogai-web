@@ -17,12 +17,25 @@ import { apiFetch, toMessage } from "@/app/_utils/apiClient";
 const firstRequests = new Map<string, Promise<Comment[]>>();
 
 // AIに頼めるのは管理人だけなので、友達は読むだけにする
-const loadOrAsk = async (url: string, isOwner: boolean): Promise<Comment[]> => {
-  const saved = await apiFetch<Comment[]>(url);
-  return !isOwner || saved.some((c) => c.author.isAi)
-    ? saved
-    : apiFetch<Comment[]>(url, "POST");
+// 自分の記事なら、投稿した直後に裏で書かれているコメントが届くまで少し待つ
+const loadOrAsk = async (
+  url: string,
+  isOwner: boolean,
+  isMine: boolean,
+): Promise<Comment[]> => {
+  const hasAi = (list: Comment[]) => list.some((c) => c.author.isAi);
+  let saved = await apiFetch<Comment[]>(url);
+  if (isOwner) {
+    return hasAi(saved) ? saved : apiFetch<Comment[]>(url, "POST");
+  }
+  for (let i = 0; isMine && !hasAi(saved) && i < maxChecks; i++) {
+    await new Promise((resolve) => setTimeout(resolve, checkInterval));
+    saved = await apiFetch<Comment[]>(url);
+  }
+  return saved;
 };
+const checkInterval = 4000; // 4秒ごとに
+const maxChecks = 10; // 10回まで見に行く
 
 // 新しいコメントを上にし、返信は元のコメントのすぐ下に (古い順で) 並べる
 const toThreads = (comments: Comment[]): Comment[] => {
@@ -39,8 +52,10 @@ const toThreads = (comments: Comment[]): Comment[] => {
 const smallButton =
   "cursor-pointer rounded-full px-2.5 py-1 text-sm text-mute hover:bg-line hover:text-fog";
 
+type Props = { postId: string; isMine: boolean };
+
 // 記事のコメント欄。まだAIのコメントが無ければ、自動で書き込みに来る
-const Comments: React.FC<{ postId: string }> = ({ postId }) => {
+const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const url = `/api/posts/${postId}/ai-comment`;
   const myUrl = `/api/posts/${postId}/comments`; // 自分のコメント用
   const isOwner = useIsOwner();
@@ -56,7 +71,7 @@ const Comments: React.FC<{ postId: string }> = ({ postId }) => {
   useEffect(() => {
     let ignore = false;
     const start = async () => {
-      const request = firstRequests.get(url) ?? loadOrAsk(url, isOwner);
+      const request = firstRequests.get(url) ?? loadOrAsk(url, isOwner, isMine);
       firstRequests.set(url, request);
       try {
         const result = await request;
@@ -72,7 +87,7 @@ const Comments: React.FC<{ postId: string }> = ({ postId }) => {
     return () => {
       ignore = true;
     };
-  }, [url, isOwner]);
+  }, [url, isOwner, isMine]);
 
   const askMore = async () => {
     setIsWriting(true);

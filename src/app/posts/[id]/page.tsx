@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { Post } from "@/app/_types/Post";
 import AuthorLine from "@/app/_components/AuthorLine";
@@ -58,9 +59,17 @@ const Page: React.FC = () => {
               がいいねしました
             </span>
           )}
+          {post.canEdit && (
+            <Link
+              href={`/admin/posts/${post.id}`}
+              className="ml-auto rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+            >
+              編集
+            </Link>
+          )}
         </div>
       </article>
-      <Comments key={post.id} postId={post.id} />
+      <Comments key={post.id} postId={post.id} isMine={post.canEdit} />
     </main>
   );
 };

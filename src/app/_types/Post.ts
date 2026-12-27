@@ -9,6 +9,7 @@ export type Post = {
   categories: Category[];
   coverImageURL: string;
   author: Author;
+  canEdit: boolean; // 見ている人が、直したり消したりできるか
   mentions: Mention[]; // 本文の中で「@名前」と呼ばれた人
   likeCount: number;
   liked: boolean; // 自分がいいねしたか

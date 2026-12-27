@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { denyUnlessOwner } from "@/lib/auth";
+import { denyUnlessCanEditUser } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
+import { toClientUser } from "@/lib/clientUser";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseUserInput, validateUser } from "@/lib/validators";
 
@@ -9,9 +10,9 @@ type Context = { params: Promise<{ id: string }> };
 
 // [PUT] /api/users/[id] ユーザーの設定を変更する
 export const PUT = async (req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
+  const denied = await denyUnlessCanEditUser(id);
+  if (denied) return denied;
   const input = parseUserInput(await readJson(req));
   if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
   const message = validateUser(input);
@@ -36,7 +37,14 @@ export const PUT = async (req: Request, { params }: Context) => {
         if (!removedIds.includes(other.id)) continue;
         other.relations = other.relations.filter((r) => r.userId !== id);
       }
-      return (social.users[index] = { ...input, id, image });
+      return toClientUser(
+        (social.users[index] = {
+          ...input,
+          id,
+          image,
+          createdBy: social.users[index].createdBy,
+        }),
+      );
     });
     if (!user) return errorResponse("ユーザーが見つかりませんでした", 404);
     return NextResponse.json(user);
@@ -48,9 +56,9 @@ export const PUT = async (req: Request, { params }: Context) => {
 
 // [DELETE] /api/users/[id] ユーザーを削除する (書いた記事は残す)
 export const DELETE = async (_req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
+  const denied = await denyUnlessCanEditUser(id);
+  if (denied) return denied;
   try {
     const found = await updateSocial((social) => {
       if (!social.users.some((u) => u.id === id)) return false;

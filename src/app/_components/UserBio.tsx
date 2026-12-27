@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRotateRight } from "@fortawesome/free-solid-svg-icons";
-import { useIsOwner } from "@/app/_components/SessionProvider";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
 
 // 開発モードでは useEffect が2回動くため、最初の依頼は使い回して1回にする
@@ -12,17 +11,20 @@ const firstRequests = new Map<string, Promise<{ bio: string }>>();
 const requestBio = (userId: string) =>
   apiFetch<{ bio: string }>(`/api/users/${userId}/bio`, "POST");
 
-type Props = { userId: string; initialBio: string };
+type Props = {
+  userId: string;
+  initialBio: string;
+  canEdit: boolean; // 書き直しを頼めるか
+};
 
 // プロフィールの自己紹介。まだ無ければ、開いたときに本人 (AI) が書く
-const UserBio: React.FC<Props> = ({ userId, initialBio }) => {
-  const isOwner = useIsOwner();
+const UserBio: React.FC<Props> = ({ userId, initialBio, canEdit }) => {
   const [bio, setBio] = useState(initialBio);
-  const [isWriting, setIsWriting] = useState(isOwner && !initialBio);
+  const [isWriting, setIsWriting] = useState(canEdit && !initialBio);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialBio || !isOwner) return;
+    if (initialBio || !canEdit) return;
     let ignore = false;
     const start = async () => {
       const request = firstRequests.get(userId) ?? requestBio(userId);
@@ -41,7 +43,7 @@ const UserBio: React.FC<Props> = ({ userId, initialBio }) => {
     return () => {
       ignore = true;
     };
-  }, [userId, initialBio, isOwner]);
+  }, [userId, initialBio, canEdit]);
 
   const rewrite = async () => {
     setIsWriting(true);
@@ -61,7 +63,7 @@ const UserBio: React.FC<Props> = ({ userId, initialBio }) => {
         <p className="leading-relaxed break-words whitespace-pre-wrap">{bio}</p>
       )}
       {error && <p className="text-sm text-red-300">{error}</p>}
-      {isOwner && (
+      {canEdit && (
         <button
           type="button"
           disabled={isWriting}

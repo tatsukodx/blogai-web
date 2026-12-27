@@ -82,7 +82,7 @@ const Page: React.FC = () => {
         </button>
       </form>
       <p className="mt-8 text-sm text-mute">
-        コメントを書くと、AIが返事を書くために、その内容と名前がGoogleのGeminiに送られます。住所や電話番号などは書かないでください。
+        記事やコメントを書くと、AIが返事を書くために、その内容と名前がGoogleのGeminiに送られます。住所や電話番号などは書かないでください。
       </p>
     </main>
   );

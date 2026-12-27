@@ -1,16 +1,16 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useIsOwner } from "@/app/_components/SessionProvider";
+import { useSession } from "@/app/_components/SessionProvider";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPenNib } from "@fortawesome/free-solid-svg-icons";
 
 // 右下にいつも出ている投稿ボタン。入力画面と管理画面では隠す
 const NewPostButton: React.FC = () => {
   const pathname = usePathname();
-  const isOwner = useIsOwner();
+  const session = useSession();
   const isHidden =
-    !isOwner ||
+    !session ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/dm") ||
     pathname === "/users/new" ||

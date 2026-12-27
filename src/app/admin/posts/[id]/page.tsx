@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import type { Post } from "@/app/_types/Post";
 import DeleteButton from "@/app/_components/DeleteButton";
 import PostForm from "@/app/_components/PostForm";
+import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { useApi } from "@/app/_utils/useApi";
@@ -13,15 +14,22 @@ import type { PostInput } from "@/lib/validators";
 const Page: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const isOwner = useIsOwner();
   const { data: post, error } = useApi<Post>(`/api/posts/${id}`);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (error) return <ErrorMessage message={error} />;
   if (!post) return <Loading />;
 
+  if (!post.canEdit) {
+    return (
+      <ErrorMessage message="直したり消したりできるのは、自分の記事だけです" />
+    );
+  }
+
   const updatePost = async (input: PostInput) => {
     await apiFetch(`/api/admin/posts/${id}`, "PUT", input);
-    router.push("/admin/posts");
+    router.push(isOwner ? "/admin/posts" : `/posts/${id}`);
   };
 
   return (
@@ -31,7 +39,7 @@ const Page: React.FC = () => {
         <DeleteButton
           url={`/api/admin/posts/${id}`}
           confirmMessage={`記事「${post.title}」を削除しますか？`}
-          onDeleted={() => router.push("/admin/posts")}
+          onDeleted={() => router.push(isOwner ? "/admin/posts" : "/")}
           onError={setDeleteError}
         />
       </div>

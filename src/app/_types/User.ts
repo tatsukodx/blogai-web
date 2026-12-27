@@ -52,8 +52,15 @@ export type UserInput = {
   image: string | null;
 };
 
-export type User = UserInput & { id: string };
-export type UserWithCount = User & { postCount: number };
+export type User = UserInput & {
+  id: string;
+  createdBy?: string; // 作った友達の "guest:ID"。管理人が作ったなら無い
+};
+// API が返す形。だれが作ったかのIDは見せない
+export type UserWithCount = Omit<User, "createdBy"> & {
+  postCount: number;
+  canEdit: boolean; // 見ている人が設定を変えられるか
+};
 
 // 記事やコメントの横に出す、書いた人の情報
 export type Author = {
@@ -92,7 +99,8 @@ export type Message = {
 export type Conversation = { user: Author; last: Message | null };
 
 export const userLimits = {
-  count: 20,
+  count: 30,
+  countPerFriend: 3, // 友達1人が作れる数
   name: 20,
   style: 600,
   topic: 100,

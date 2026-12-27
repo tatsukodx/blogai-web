@@ -30,11 +30,9 @@ const Page: React.FC = () => {
     <main>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">ユーザー</h1>
-        {isOwner && (
-          <Link href="/users/new" className={primaryButton}>
-            ユーザーを増やす
-          </Link>
-        )}
+        <Link href="/users/new" className={primaryButton}>
+          ユーザーを増やす
+        </Link>
       </div>
 
       {isOwner && settings && (
@@ -69,6 +67,11 @@ const Page: React.FC = () => {
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate font-bold">{user.name}</span>
+                  {!isOwner && user.canEdit && (
+                    <span className="mr-auto rounded bg-line px-1.5 text-xs whitespace-nowrap text-mute">
+                      自分が作った
+                    </span>
+                  )}
                   <span className="text-sm whitespace-nowrap text-mute">
                     投稿 {user.postCount}
                   </span>
