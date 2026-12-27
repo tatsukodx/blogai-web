@@ -77,6 +77,14 @@ const Users: React.FC = () => {
               {name || "すべて"}
             </Link>
           ))}
+          {isOwner && (
+            <Link
+              href="/admin/groups"
+              className="px-2 py-1 text-sm text-mute underline hover:text-fog"
+            >
+              所属の管理
+            </Link>
+          )}
         </nav>
       )}
 

@@ -13,6 +13,7 @@ const links = [
     label: "カテゴリ（#）の新規作成",
     note: "ハッシュタグを増やす",
   },
+  { href: "/admin/groups", label: "所属の管理", note: "名前の変更・削除" },
 ];
 
 const Page: React.FC = () => (
