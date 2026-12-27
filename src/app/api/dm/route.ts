@@ -1,28 +1,55 @@
 import { NextResponse } from "next/server";
-import type { Conversation } from "@/app/_types/User";
-import { denyUnlessOwner } from "@/lib/auth";
-import { errorResponse } from "@/lib/apiError";
-import { readSocial, toAuthor } from "@/lib/social";
+import type { DmList } from "@/app/_types/User";
+import { errorResponse, readJson } from "@/lib/apiError";
+import { getViewerId } from "@/lib/auth";
+import { getChat, isUnread } from "@/lib/dm";
+import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
 
-// [GET] /api/dm DM の一覧。やりとりが新しい順で、まだ話していない人は後ろ
+// [GET] /api/dm 自分のDMの一覧。やりとりが新しい順で、まだ話していない人は後ろ
 export const GET = async () => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   try {
+    const viewerId = await getViewerId();
     const social = await readSocial();
-    const conversations: Conversation[] = social.users
-      .map((u) => ({
-        user: toAuthor(social, u.id),
-        last: social.dms[u.id]?.at(-1) ?? null,
-      }))
+    const conversations = social.users
+      .map((u) => {
+        const chat = getChat(social, viewerId, u.id);
+        return {
+          user: toAuthor(social, u.id),
+          last: chat.messages.at(-1) ?? null,
+          isUnread: isUnread(chat),
+        };
+      })
       .sort((a, b) =>
         (b.last?.createdAt ?? "").localeCompare(a.last?.createdAt ?? ""),
       );
-    return NextResponse.json(conversations);
+    return NextResponse.json({
+      canReceive: !social.dmOff.includes(viewerId),
+      conversations,
+    } satisfies DmList);
   } catch (e) {
     console.error(e);
     return errorResponse("DMの取得に失敗しました", 500);
+  }
+};
+
+// [PUT] /api/dm 向こうからのDMを受け取るかどうかを切り替える
+export const PUT = async (req: Request) => {
+  const body = (await readJson(req)) as { canReceive?: unknown } | null;
+  const canReceive = body?.canReceive;
+  if (typeof canReceive !== "boolean") {
+    return errorResponse("リクエストの形式が正しくありません", 400);
+  }
+  try {
+    const viewerId = await getViewerId();
+    await updateSocial((social) => {
+      social.dmOff = social.dmOff.filter((id) => id !== viewerId);
+      if (!canReceive) social.dmOff.push(viewerId);
+    });
+    return NextResponse.json({ canReceive });
+  } catch (e) {
+    console.error(e);
+    return errorResponse("設定の変更に失敗しました", 500);
   }
 };

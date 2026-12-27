@@ -8,12 +8,7 @@ const friendPages = [
   /^\/admin\/posts\/new$/,
   new RegExp(`^/admin/posts/${postId}$`),
 ];
-const ownerPages = [
-  /^\/admin(\/|$)/,
-  /^\/dm(\/|$)/,
-  /^\/api\/admin(\/|$)/,
-  /^\/api\/dm(\/|$)/,
-];
+const ownerPages = [/^\/admin(\/|$)/, /^\/api\/admin(\/|$)/];
 
 // 見る以外の操作は、ここに書いたものだけを許す
 const friendActions: [method: string, path: RegExp][] = [
@@ -23,6 +18,9 @@ const friendActions: [method: string, path: RegExp][] = [
   ["DELETE", /^\/api\/posts\/[^/]+\/comments\/[^/]+$/],
   ["POST", /^\/api\/activity$/],
   ["POST", /^\/api\/notices$/],
+  ["PUT", /^\/api\/dm(\/[^/]+)?$/],
+  ["POST", /^\/api\/dm\/[^/]+$/],
+  ["DELETE", /^\/api\/dm\/[^/]+$/],
   ["POST", /^\/api\/admin\/(posts|images)$/],
   ["PUT", /^\/api\/admin\/posts\/[^/]+$/],
   ["DELETE", /^\/api\/admin\/posts\/[^/]+$/],

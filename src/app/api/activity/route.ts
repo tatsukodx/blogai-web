@@ -1,8 +1,9 @@
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
 import { finishAiPost } from "@/lib/addComments";
-import { denyUnlessOwner } from "@/lib/auth";
+import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
+import { pickDmSender, sendFirstDm } from "@/lib/dm";
 import { writePost } from "@/lib/aiWriter";
 import { shuffle } from "@/lib/shuffle";
 import { prisma } from "@/lib/prisma";
@@ -54,7 +55,8 @@ export const POST = async () => {
       orderBy: { createdAt: "desc" },
     });
 
-    const writer = await updateSocial((social) => {
+    const viewerId = await getViewerId();
+    const { writer, dmSender } = await updateSocial((social) => {
       // 1. 記事やコメントに、3〜6件いいねする。新しい記事ほど付きやすい
       const targets = posts.flatMap(({ id }, i) => [
         {
@@ -100,8 +102,11 @@ export const POST = async () => {
         // 書く前に記録して、同時に2回投稿されるのを防ぐ
         social.nextPostAt = now + nextInterval();
       }
-      return next;
+      // 3. 今サイトを開いている人に、DMで話しかける人を決める
+      return { writer: next, dmSender: pickDmSender(social, viewerId, now) };
     });
+
+    if (dmSender) after(() => sendFirstDm(viewerId, dmSender));
 
     let newPost: { id: string; title: string; userName: string } | null = null;
     if (writer) {

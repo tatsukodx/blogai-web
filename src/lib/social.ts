@@ -29,6 +29,11 @@ export type StoredComment = {
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
 };
 
+export type Chat = {
+  messages: Message[];
+  readAt: string; // ここまで読んだ時刻
+};
+
 export type Social = {
   owner: Profile; // 管理人 (自分)
   users: User[];
@@ -40,7 +45,9 @@ export type Social = {
   imageNotes: Record<string, string>; // 記事の画像のURL → AIが見て書いた説明
   likes: Record<string, string[]>; // 記事ID → いいねした人のID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
-  dms: Record<string, Message[]>; // ユーザーのID → DM のやりとり
+  chats: Record<string, Record<string, Chat>>; // 人のID → ユーザーのID → DM
+  dmOff: string[]; // 向こうからのDMを受け取らない人のID
+  nextDmAt: Record<string, number>; // 人のID → 次に向こうから話しかける時刻
   recentGenres: string[]; // 最近すすめた記事のジャンル
   recentTopics: string[]; // これまでの記事の題材 (消しゴムなど)。新しい順
   topicStock: string[]; // まだ使っていない題材
@@ -70,7 +77,9 @@ const initialSocial = (): Social => ({
   imageNotes: {},
   likes: {},
   comments: {},
-  dms: {},
+  chats: {},
+  dmOff: [],
+  nextDmAt: {},
   recentGenres: [],
   recentTopics: [],
   topicStock: [...firstWords],
@@ -81,7 +90,21 @@ const initialSocial = (): Social => ({
 });
 
 // 保存してある JSON に、あとから増やした項目を補う
-const complete = (saved: Partial<Social>): Social => {
+const complete = (
+  json: Partial<Social> & { dms?: Record<string, Message[]> },
+): Social => {
+  // 前の版の DM (dms) は、管理人の分だけだった
+  const { dms, ...saved } = json;
+  if (dms && !saved.chats) {
+    saved.chats = {
+      me: Object.fromEntries(
+        Object.entries(dms).map(([userId, messages]) => [
+          userId,
+          { messages, readAt: messages.at(-1)?.createdAt ?? "" },
+        ]),
+      ),
+    };
+  }
   const initial = initialSocial();
   const social = {
     ...initial,

@@ -3,6 +3,7 @@ import { denyUnlessCanEditUser } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
 import { toClientUser } from "@/lib/clientUser";
+import { removeDmImages } from "@/lib/dm";
 import { isSameGroup } from "@/lib/groups";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseUserInput, validateUser } from "@/lib/validators";
@@ -63,6 +64,7 @@ export const DELETE = async (_req: Request, { params }: Context) => {
   const denied = await denyUnlessCanEditUser(id);
   if (denied) return denied;
   try {
+    const dmImages: string[] = [];
     const found = await updateSocial((social) => {
       if (!social.users.some((u) => u.id === id)) return false;
       social.users = social.users
@@ -71,7 +73,12 @@ export const DELETE = async (_req: Request, { params }: Context) => {
           ...u,
           relations: u.relations.filter((r) => r.userId !== id),
         }));
-      delete social.dms[id];
+      for (const chats of Object.values(social.chats)) {
+        for (const m of chats[id]?.messages ?? []) {
+          if (m.image) dmImages.push(m.image);
+        }
+        delete chats[id];
+      }
       for (const postId of Object.keys(social.likes)) {
         social.likes[postId] = social.likes[postId].filter((u) => u !== id);
       }
@@ -83,6 +90,7 @@ export const DELETE = async (_req: Request, { params }: Context) => {
       return true;
     });
     if (!found) return errorResponse("ユーザーが見つかりませんでした", 404);
+    await removeDmImages(dmImages);
     await deleteAvatar(id);
     return NextResponse.json({ msg: "ユーザーを削除しました。" });
   } catch (e) {

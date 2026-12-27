@@ -3,6 +3,7 @@ import { guestNameLimit, userIcons } from "@/app/_types/User";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
+import { removeDmImages } from "@/lib/dm";
 import { isNameUsed } from "@/lib/guests";
 import { readSocial, updateSocial } from "@/lib/social";
 import { parseProfile } from "@/lib/validators";
@@ -54,17 +55,25 @@ export const DELETE = async (_req: Request, { params }: Context) => {
   const uuid = (await params).id;
   const id = `guest:${uuid}`;
   try {
+    const dmImages: string[] = [];
     const found = await updateSocial((social) => {
       if (!social.guests[id]) return false;
       delete social.guests[id];
       delete social.notices[id];
       delete social.noticeReadAt[id];
+      for (const chat of Object.values(social.chats[id] ?? {})) {
+        dmImages.push(...chat.messages.flatMap((m) => m.image ?? []));
+      }
+      delete social.chats[id];
+      delete social.nextDmAt[id];
+      social.dmOff = social.dmOff.filter((v) => v !== id);
       for (const user of social.users) {
         user.relations = user.relations.filter((r) => r.userId !== id);
       }
       return true;
     });
     if (!found) return errorResponse("友達が見つかりませんでした", 404);
+    await removeDmImages(dmImages);
     await deleteAvatar(uuid);
     return NextResponse.json({ msg: "友達を一覧から消しました。" });
   } catch (e) {

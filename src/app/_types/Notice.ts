@@ -2,7 +2,9 @@ import type { Author } from "./User";
 
 // mention: @で呼ばれた / reply: 返信された / comment: 記事にコメントが付いた / like: いいねされた
 // quote: 記事を引用された
-export type NoticeKind = "mention" | "reply" | "comment" | "like" | "quote";
+// dm: DMが届いた (保存はせず、まだ読んでいないDMから作る)
+export type NoticeKind =
+  "mention" | "reply" | "comment" | "like" | "quote" | "dm";
 
 // 保存する形
 export type StoredNotice = {

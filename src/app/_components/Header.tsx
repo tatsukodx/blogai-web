@@ -15,6 +15,7 @@ const ownerLinks = [
 ];
 const friendLinks = [
   { href: "/users", label: "ユーザー" },
+  { href: "/dm", label: "DM" },
   { href: "/about", label: "管理人" },
 ];
 
@@ -56,7 +57,7 @@ const Header: React.FC = () => {
           <span className="text-accent">I</span>
         </Link>
         {session && (
-          <nav className="flex items-center gap-x-2.5 text-sm sm:gap-x-5 sm:text-base">
+          <nav className="flex items-center gap-x-2.5 text-sm max-[379px]:gap-x-2 max-[379px]:text-[13px] sm:gap-x-5 sm:text-base">
             {links.map(({ href, label }) => (
               <Link
                 key={href}

@@ -5,19 +5,31 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 // キーが設定されていなければ、画像なしで動く
 
 const model = "@cf/black-forest-labs/flux-1-schnell";
-const dailyImages = 10; // 1日に作る枚数の上限 (データベースの容量の節約)
+// 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
+const style = [
+  "Clean modern Japanese anime background illustration",
+  "airy and translucent atmosphere, bright soft daylight, gentle bloom and lens glow",
+  "clear pale blue sky tones, light cyan and white palette with small vivid accents",
+  "crisp thin lines, smooth cel shading with soft gradients, glassy highlights and reflections",
+  "fresh, youthful, lots of open space, high detail, wide composition with the subject in the center",
+].join(", ");
+
+// 1日に作る枚数の上限 (データベースの容量の節約)。key ごとに数える
+type Quota = { key: string; limit: number };
 const timeout = 30_000;
 
 const settings = () => ({
   accountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim(),
   token: process.env.CLOUDFLARE_API_TOKEN?.trim(),
 });
-const counterId = () => `saved-image:${todayInJapan()}`;
+const counterId = ({ key }: Quota) => `saved-image:${key}:${todayInJapan()}`;
 
 // 今日はまだ画像を作れるか
-export const canMakeImage = async (): Promise<boolean> => {
+export const canMakeImage = async (quota: Quota): Promise<boolean> => {
   const { accountId, token } = settings();
-  return !!accountId && !!token && (await readCount(counterId())) < dailyImages;
+  return (
+    !!accountId && !!token && (await readCount(counterId(quota))) < quota.limit
+  );
 };
 
 // 記事に出る横長の形に切り抜き、小さくする。できなければ元のまま使う
@@ -34,8 +46,11 @@ const shrink = async (data: Buffer): Promise<Buffer> => {
   }
 };
 
-// 英語の説明から画像を作って保存し、URLを返す。失敗したら null (文字だけの記事になる)
-export const makeImage = async (prompt: string): Promise<string | null> => {
+// 英語の説明から画像を作って保存し、URLを返す。失敗したら null (文字だけになる)
+export const makeImage = async (
+  prompt: string,
+  quota: Quota,
+): Promise<string | null> => {
   const { accountId, token } = settings();
   if (!accountId || !token) return null;
   try {
@@ -48,7 +63,7 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          prompt: prompt.slice(0, 1000),
+          prompt: `${style}. Scene: ${prompt.slice(0, 1000)}`,
           steps: 4,
         }),
         signal: AbortSignal.timeout(timeout),
@@ -65,7 +80,7 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
     const id = crypto.randomUUID();
     const data = await shrink(Buffer.from(result.image, "base64"));
     if (!(await postImageFolder.save(id, data))) return null;
-    await countUp(counterId(), 24 * 60); // 失敗した分は数えない
+    await countUp(counterId(quota), 24 * 60); // 失敗した分は数えない
     console.log("画像の作成: できました");
     return `/api/images/${id}`;
   } catch (e) {

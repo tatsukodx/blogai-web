@@ -43,7 +43,7 @@ export const denyUnlessCanEditUser = async (userId: string) => {
 };
 
 // 友達が1日にできる回数。管理人には上限がない
-const friendDailyLimits = { post: 10, image: 30, ask: 20 };
+const friendDailyLimits = { post: 10, image: 30, ask: 20, dm: 100 };
 
 export const denyIfTooMany = async (kind: keyof typeof friendDailyLimits) => {
   const session = await getSession();

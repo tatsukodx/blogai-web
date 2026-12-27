@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faAt,
   faComment,
+  faEnvelope,
   faHeart,
   faQuoteLeft,
   faReply,
@@ -23,6 +24,7 @@ const looks: Record<NoticeKind, { icon: IconDefinition; color: string }> = {
   reply: { icon: faReply, color: "bg-sky-400" },
   comment: { icon: faComment, color: "bg-emerald-400" },
   quote: { icon: faQuoteLeft, color: "bg-violet-400" },
+  dm: { icon: faEnvelope, color: "bg-orange-400" },
   like: { icon: faHeart, color: "bg-pink-400" },
 };
 
@@ -30,11 +32,17 @@ const messageOf = ({ kind, commentId }: Notice) => {
   if (kind === "mention") return "があなたを呼びました";
   if (kind === "reply") return "があなたに返信しました";
   if (kind === "comment") return "があなたの記事にコメントしました";
+  if (kind === "dm") return "からDMが届きました";
   if (kind === "quote") return "があなたの記事を引用しました";
   return commentId
     ? "があなたのコメントにいいねしました"
     : "があなたの記事にいいねしました";
 };
+
+const hrefOf = ({ kind, actors, postId, commentId }: Notice) =>
+  kind === "dm"
+    ? `/dm/${actors[0].id}`
+    : `/posts/${postId}${commentId ? `#comment-${commentId}` : ""}`;
 
 const Page: React.FC = () => {
   const { data, error } = useApi<NoticeList>("/api/notices");
@@ -55,7 +63,7 @@ const Page: React.FC = () => {
       {!data && !error && <Loading />}
       {data?.notices.length === 0 && (
         <p className="text-mute">
-          まだ通知はありません。返信・いいね・コメントや、@で呼ばれたときに届きます。
+          まだ通知はありません。DM・返信・いいね・コメントや、@で呼ばれたときに届きます。
         </p>
       )}
       <ul className="divide-y divide-line">
@@ -66,7 +74,7 @@ const Page: React.FC = () => {
           return (
             <li key={notice.id}>
               <Link
-                href={`/posts/${notice.postId}${notice.commentId ? `#comment-${notice.commentId}` : ""}`}
+                href={hrefOf(notice)}
                 className={cn(
                   "flex gap-3 rounded-xl px-2 py-3 hover:bg-panel",
                   notice.isNew && "bg-panel",
@@ -99,9 +107,11 @@ const Page: React.FC = () => {
                       {notice.text}
                     </span>
                   )}
-                  <span className="block truncate text-sm text-mute">
-                    「{notice.postTitle}」
-                  </span>
+                  {notice.postTitle && (
+                    <span className="block truncate text-sm text-mute">
+                      「{notice.postTitle}」
+                    </span>
+                  )}
                 </span>
                 <span className="flex flex-col items-end gap-1.5 text-sm whitespace-nowrap text-mute">
                   {timeAgo(notice.createdAt)}

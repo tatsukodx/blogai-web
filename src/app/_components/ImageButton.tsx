@@ -10,13 +10,14 @@ import { uploadImage } from "@/app/_utils/uploadImage";
 type Props = {
   label: string;
   multiple?: boolean;
+  isIconOnly?: boolean; // 文字を出さず、アイコンだけにする
   onUploaded: (urls: string[]) => void;
   onError: (message: string | null) => void;
 };
 
 // パソコンやスマホの画像を選んで、アップロードするボタン
 const ImageButton: React.FC<Props> = (props) => {
-  const { label, multiple, onUploaded, onError } = props;
+  const { label, multiple, isIconOnly, onUploaded, onError } = props;
   const [isUploading, setIsUploading] = useState(false);
 
   const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,8 +45,10 @@ const ImageButton: React.FC<Props> = (props) => {
         isUploading && "cursor-wait opacity-60",
       )}
     >
-      <FontAwesomeIcon icon={faImage} className="mr-1.5" />
-      {isUploading ? "読み込み中..." : label}
+      <FontAwesomeIcon icon={faImage} className={cn(!isIconOnly && "mr-1.5")} />
+      <span className={cn(isIconOnly && "sr-only")}>
+        {isUploading ? "読み込み中..." : label}
+      </span>
       <input
         type="file"
         accept="image/*"

@@ -92,12 +92,23 @@ export type Comment = {
 export type Message = {
   id: string;
   isMine: boolean; // 自分が送ったものなら true
-  text: string;
+  text: string; // 画像だけなら空
+  image?: string; // 画像のURL
+  note?: string; // 画像の内容のメモ (AIがあとで思い出すため)
+  isFirst?: boolean; // 向こうから話しかけてきたものなら true
   createdAt: string;
 };
 
 // DM の一覧の1行
-export type Conversation = { user: Author; last: Message | null };
+export type Conversation = {
+  user: Author;
+  last: Message | null;
+  isUnread: boolean;
+};
+export type DmList = {
+  canReceive: boolean; // 向こうからのDMを受け取るか
+  conversations: Conversation[];
+};
 
 export const userLimits = {
   count: 30,

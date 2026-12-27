@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Notice, NoticeList } from "@/app/_types/Notice";
 import { errorResponse } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
+import { isUnread } from "@/lib/dm";
 import { prisma } from "@/lib/prisma";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 
@@ -20,7 +21,31 @@ export const GET = async (req: Request) => {
         !n.commentId ||
         social.comments[n.postId]?.some((c) => c.id === n.commentId),
     );
-    const unread = list.filter((n) => n.createdAt > readAt).length;
+    // まだ読んでいないDM。開いている間に届いた返事で鳴らないよう、20秒待つ
+    const limit = new Date(Date.now() - 20_000).toISOString();
+    const dms = Object.entries(social.chats[viewerId] ?? {}).flatMap(
+      ([userId, chat]): Notice[] => {
+        const last = chat.messages.at(-1);
+        if (!last || !isUnread(chat) || last.createdAt > limit) return [];
+        if (!social.users.some((u) => u.id === userId)) return [];
+        return [
+          {
+            id: `dm:${userId}`,
+            kind: "dm",
+            actors: [toAuthor(social, userId)],
+            actorCount: 1,
+            postId: "",
+            postTitle: "",
+            text: last.text || "画像が届きました",
+            createdAt: last.createdAt,
+            isNew: last.createdAt > readAt,
+          },
+        ];
+      },
+    );
+    const unread =
+      list.filter((n) => n.createdAt > readAt).length +
+      dms.filter((n) => n.isNew).length;
     if (new URL(req.url).searchParams.get("only") === "count") {
       return NextResponse.json({ unread, notices: [] } satisfies NoticeList);
     }
@@ -52,7 +77,10 @@ export const GET = async (req: Request) => {
         },
       ];
     });
-    return NextResponse.json({ unread, notices } satisfies NoticeList);
+    const all = [...dms, ...notices].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt),
+    );
+    return NextResponse.json({ unread, notices: all } satisfies NoticeList);
   } catch (e) {
     console.error(e);
     return errorResponse("通知の取得に失敗しました", 500);

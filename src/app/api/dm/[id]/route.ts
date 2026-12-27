@@ -1,45 +1,39 @@
 import { NextResponse } from "next/server";
-import { userLimits, type Message } from "@/app/_types/User";
-import { writeDm } from "@/lib/aiWriter";
-import { denyUnlessOwner } from "@/lib/auth";
+import { userLimits } from "@/app/_types/User";
 import { aiErrorResponse, errorResponse, readJson } from "@/lib/apiError";
+import { denyIfTooMany, getSession, getViewerId, viewerIdOf } from "@/lib/auth";
+import {
+  addMessages,
+  clearChat,
+  getChat,
+  isUnread,
+  newMessage,
+  receiveDm,
+} from "@/lib/dm";
+import { ensureGuest } from "@/lib/guests";
+import { isUploadedImage } from "@/lib/postImages";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
-const maxSaved = 200; // 1人につき残しておくメッセージの数
-
-const toMessage = (text: string, isMine: boolean): Message => ({
-  id: crypto.randomUUID(),
-  isMine,
-  text,
-  createdAt: new Date().toISOString(),
-});
-
-// ユーザーがいなければ null
-const addMessages = (userId: string, added: Message[]) =>
-  updateSocial((social) => {
-    if (!social.users.some((u) => u.id === userId)) return null;
-    const list = [...(social.dms[userId] ?? []), ...added].slice(-maxSaved);
-    social.dms[userId] = list;
-    return list;
-  });
+// どの操作も、ログインしている本人のやりとりだけを扱う
 
 // [GET] /api/dm/[id] このユーザーとのやりとり
 export const GET = async (_req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
   try {
+    const viewerId = await getViewerId();
     const social = await readSocial();
     if (!social.users.some((u) => u.id === id)) {
       return errorResponse("ユーザーが見つかりませんでした", 404);
     }
+    const chat = getChat(social, viewerId, id);
     return NextResponse.json({
       user: toAuthor(social, id),
-      messages: social.dms[id] ?? [],
+      messages: chat.messages,
+      isUnread: isUnread(chat),
     });
   } catch (e) {
     console.error(e);
@@ -47,50 +41,72 @@ export const GET = async (_req: Request, { params }: Context) => {
   }
 };
 
-// [POST] /api/dm/[id] メッセージを送って、返事をもらう
-// text を付けずに送ると、返事だけをもう一度頼む (前に失敗したとき用)
+// [POST] /api/dm/[id] メッセージ (文字か画像) を送って、返事をもらう
+// 何も付けずに送ると、返事だけをもう一度頼む (前に失敗したとき用)
 export const POST = async (req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
-  const body = (await readJson(req)) as { text?: unknown } | null;
+  const body = (await readJson(req)) as {
+    text?: unknown;
+    image?: unknown;
+  } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const image = typeof body?.image === "string" ? body.image : undefined;
   if (text.length > userLimits.message) {
     return errorResponse(
       `メッセージは${userLimits.message}文字以内で入力してください。`,
       400,
     );
   }
+  if (image !== undefined && !isUploadedImage(image)) {
+    return errorResponse("画像を読み取れませんでした", 400);
+  }
+  const session = await getSession();
+  const denied = await denyIfTooMany("dm");
+  if (denied) return denied;
+  if (!session) return errorResponse("ログインし直してください", 401);
+  const viewerId = viewerIdOf(session);
   try {
+    await ensureGuest(session);
     // 返事に失敗しても消えないよう、自分のメッセージを先に保存する
-    const history = await addMessages(id, text ? [toMessage(text, true)] : []);
+    const history = await addMessages(
+      viewerId,
+      id,
+      text || image
+        ? [newMessage({ isMine: true, text, ...(image && { image }) })]
+        : [],
+    );
     if (!history) return errorResponse("ユーザーが見つかりませんでした", 404);
     if (!history.at(-1)?.isMine) {
       return errorResponse("返事を待っているメッセージがありません", 400);
     }
-    const social = await readSocial();
-    const user = social.users.find((u) => u.id === id);
-    if (!user) return errorResponse("ユーザーが見つかりませんでした", 404);
-    const replies = await writeDm(user, history, social);
-    const messages = await addMessages(
-      id,
-      replies.map((reply) => toMessage(reply, false)),
-    );
+    const messages = await receiveDm(viewerId, id, false);
     return NextResponse.json({ messages: messages ?? [] });
   } catch (e) {
     return aiErrorResponse(e, "返事の作成に失敗しました");
   }
 };
 
-// [DELETE] /api/dm/[id] やりとりを全部消す
-export const DELETE = async (_req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
+// [PUT] /api/dm/[id] ここまで読んだことにする
+export const PUT = async (_req: Request, { params }: Context) => {
   const { id } = await params;
   try {
+    const viewerId = await getViewerId();
     await updateSocial((social) => {
-      delete social.dms[id];
+      const chat = social.chats[viewerId]?.[id];
+      if (chat) chat.readAt = new Date().toISOString();
     });
+    return NextResponse.json({ msg: "既読にしました" });
+  } catch (e) {
+    console.error(e);
+    return errorResponse("既読にできませんでした", 500);
+  }
+};
+
+// [DELETE] /api/dm/[id] やりとりを全部消す
+export const DELETE = async (_req: Request, { params }: Context) => {
+  const { id } = await params;
+  try {
+    await clearChat(await getViewerId(), id);
     return NextResponse.json({ msg: "DMを削除しました。" });
   } catch (e) {
     console.error(e);

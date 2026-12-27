@@ -6,7 +6,6 @@ import Avatar from "@/app/_components/Avatar";
 import DeleteButton from "@/app/_components/DeleteButton";
 import PostList from "@/app/_components/PostList";
 import ProfileCard from "@/app/_components/ProfileCard";
-import { useIsOwner } from "@/app/_components/SessionProvider";
 import UserBio from "@/app/_components/UserBio";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton } from "@/app/_components/styles";
@@ -25,7 +24,6 @@ import { activityEvent, useApi } from "@/app/_utils/useApi";
 const Page: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const isOwner = useIsOwner();
   const { data: users, error } = useApi<UserWithCount[]>("/api/users");
   const { data: guests } = useApi<GuestProfile[]>("/api/guests");
   const { data: profile } = useApi<Profile>("/api/profile");
@@ -140,8 +138,8 @@ const Page: React.FC = () => {
             ))}
           </ul>
         )}
-        {user.canEdit && (
-          <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
+          {user.canEdit && (
             <button
               type="button"
               disabled={isWriting}
@@ -150,22 +148,24 @@ const Page: React.FC = () => {
             >
               {isWriting ? "書いています..." : "今すぐ投稿してもらう"}
             </button>
-            {isOwner && (
-              <Link href={`/dm/${id}`} className={subButton}>
-                DMを送る
+          )}
+          <Link href={`/dm/${id}`} className={subButton}>
+            DMを送る
+          </Link>
+          {user.canEdit && (
+            <>
+              <Link href={`/users/${id}/edit`} className={subButton}>
+                編集
               </Link>
-            )}
-            <Link href={`/users/${id}/edit`} className={subButton}>
-              編集
-            </Link>
-            <DeleteButton
-              url={`/api/users/${id}`}
-              confirmMessage={`「${user.name}」を削除しますか？\nコメント・いいね・DMも消えます。書いた記事は残ります。`}
-              onDeleted={() => router.push("/users")}
-              onError={setActionError}
-            />
-          </div>
-        )}
+              <DeleteButton
+                url={`/api/users/${id}`}
+                confirmMessage={`「${user.name}」を削除しますか？\nコメント・いいね・DMも消えます。書いた記事は残ります。`}
+                onDeleted={() => router.push("/users")}
+                onError={setActionError}
+              />
+            </>
+          )}
+        </div>
         {actionError && (
           <div className="mt-3">
             <ErrorMessage message={actionError} />
