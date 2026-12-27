@@ -11,6 +11,14 @@ const models = [
   "gemini-3.8-flash",
 ];
 
+// 画像を見るときは、時間がかかっても見る力の高いモデルを先にする
+const imageModels = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+];
+
 export class GeminiError extends Error {
   constructor(
     message: string,
@@ -27,7 +35,12 @@ type GeminiResponse = {
   }[];
 };
 
-const callModel = async (model: string, apiKey: string, body: string) => {
+const callModel = async (
+  model: string,
+  apiKey: string,
+  body: string,
+  timeout: number,
+) => {
   try {
     return await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -38,7 +51,7 @@ const callModel = async (model: string, apiKey: string, body: string) => {
           "x-goog-api-key": apiKey,
         },
         body,
-        signal: AbortSignal.timeout(20_000), // 20秒で打ち切る
+        signal: AbortSignal.timeout(timeout),
       },
     );
   } catch (e) {
@@ -87,18 +100,21 @@ export const generateJson = async (
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: schema,
-      // 画像は中くらいの細かさで見る (1枚あたり約560トークン。指定しないと約2倍)
-      ...(images.length > 0 && { mediaResolution: "MEDIA_RESOLUTION_MEDIUM" }),
+      // 画像は細かく見る (1枚あたり約1120トークン)
+      ...(images.length > 0 && { mediaResolution: "MEDIA_RESOLUTION_HIGH" }),
     },
   });
 
-  let response = await callModel(models[0], apiKey, body);
-  for (const model of models.slice(1)) {
+  const hasImages = images.length > 0;
+  const [first, ...others] = hasImages ? imageModels : models;
+  const timeout = hasImages ? 40_000 : 20_000; // この時間 (ミリ秒) で打ち切る
+  let response = await callModel(first, apiKey, body, timeout);
+  for (const model of others) {
     // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害
     const { status } = response;
     if (status !== 429 && status !== 404 && status < 500) break;
     console.warn(`Gemini ${status} のため ${model} に切り替えます`);
-    response = await callModel(model, apiKey, body);
+    response = await callModel(model, apiKey, body, timeout);
   }
 
   if (!response.ok) {

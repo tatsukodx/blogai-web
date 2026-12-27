@@ -1,0 +1,74 @@
+import { NextResponse } from "next/server";
+import type { Notice, NoticeList } from "@/app/_types/Notice";
+import { errorResponse } from "@/lib/apiError";
+import { getViewerId } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { readSocial, toAuthor, updateSocial } from "@/lib/social";
+
+export const dynamic = "force-dynamic";
+
+// [GET] /api/notices 自分への通知 (新しい順)
+// ?only=count を付けると、まだ見ていない数だけを返す (ベルのマーク用)
+export const GET = async (req: Request) => {
+  try {
+    const viewerId = await getViewerId();
+    const social = await readSocial();
+    const readAt = social.noticeReadAt[viewerId] ?? "";
+    // 消されたコメントについての通知は出さない
+    const list = (social.notices[viewerId] ?? []).filter(
+      (n) =>
+        !n.commentId ||
+        social.comments[n.postId]?.some((c) => c.id === n.commentId),
+    );
+    const unread = list.filter((n) => n.createdAt > readAt).length;
+    if (new URL(req.url).searchParams.get("only") === "count") {
+      return NextResponse.json({ unread, notices: [] } satisfies NoticeList);
+    }
+
+    const posts = await prisma.post.findMany({
+      where: { id: { in: [...new Set(list.map((n) => n.postId))] } },
+      select: { id: true, title: true },
+    });
+    const notices = list.flatMap((n): Notice[] => {
+      const post = posts.find((p) => p.id === n.postId);
+      if (!post) return [];
+      const comment = social.comments[n.postId]?.find(
+        (c) => c.id === n.commentId,
+      );
+      return [
+        {
+          id: n.id,
+          kind: n.kind,
+          actors: n.actorIds
+            .slice(0, 3)
+            .map((id) => toAuthor(social, id, comment?.guestName)),
+          actorCount: n.actorIds.length,
+          postId: n.postId,
+          postTitle: post.title,
+          commentId: n.commentId,
+          text: comment?.text,
+          createdAt: n.createdAt,
+          isNew: n.createdAt > readAt,
+        },
+      ];
+    });
+    return NextResponse.json({ unread, notices } satisfies NoticeList);
+  } catch (e) {
+    console.error(e);
+    return errorResponse("通知の取得に失敗しました", 500);
+  }
+};
+
+// [POST] /api/notices ここまでの通知を「見た」ことにする
+export const POST = async () => {
+  try {
+    const viewerId = await getViewerId();
+    await updateSocial((social) => {
+      social.noticeReadAt[viewerId] = new Date().toISOString();
+    });
+    return NextResponse.json({ msg: "通知を既読にしました" });
+  } catch (e) {
+    console.error(e);
+    return errorResponse("通知の更新に失敗しました", 500);
+  }
+};

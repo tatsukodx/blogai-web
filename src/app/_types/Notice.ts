@@ -1,0 +1,29 @@
+import type { Author } from "./User";
+
+// mention: @で呼ばれた / reply: 返信された / comment: 記事にコメントが付いた / like: いいねされた
+export type NoticeKind = "mention" | "reply" | "comment" | "like";
+
+// 保存する形
+export type StoredNotice = {
+  id: string;
+  kind: NoticeKind;
+  actorIds: string[]; // した人のID。いいねは何人かをまとめる
+  postId: string;
+  commentId?: string; // コメントについての通知なら、そのID
+  createdAt: string;
+};
+
+// API が返す形
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  actors: Author[]; // 新しい順に3人まで
+  actorCount: number;
+  postId: string;
+  postTitle: string;
+  commentId?: string;
+  text?: string; // コメントの内容
+  createdAt: string;
+  isNew: boolean;
+};
+export type NoticeList = { unread: number; notices: Notice[] };

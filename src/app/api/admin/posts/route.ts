@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { denyIfTooMany, getSession, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { ensureGuest } from "@/lib/guests";
+import { addPostMentions } from "@/lib/notices";
 import { updateSocial } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
@@ -30,18 +31,18 @@ export const POST = async (req: Request) => {
         },
       },
     });
-    if (session.role !== "owner") {
-      const viewerId = viewerIdOf(session);
-      try {
-        await ensureGuest(session);
-        await updateSocial((social) => {
-          social.authors[post.id] = viewerId;
-        });
-      } catch (e) {
-        // 書いた人を記録できなければ、管理人の記事に見えてしまうので取り消す
-        await prisma.post.delete({ where: { id: post.id } });
-        throw e;
-      }
+    const isOwner = session.role === "owner";
+    const viewerId = viewerIdOf(session);
+    try {
+      await ensureGuest(session);
+      await updateSocial((social) => {
+        if (!isOwner) social.authors[post.id] = viewerId;
+        addPostMentions(social, post.id, input.content);
+      });
+    } catch (e) {
+      // 書いた人を記録できなければ、管理人の記事に見えてしまうので取り消す
+      await prisma.post.delete({ where: { id: post.id } });
+      throw e;
     }
     after(() => addFirstComments(post.id)); // 返事をしたあとに、裏で行う
     return NextResponse.json(post);

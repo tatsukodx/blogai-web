@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import NoticeBell from "@/app/_components/NoticeBell";
 import { useSession } from "@/app/_components/SessionProvider";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -9,7 +10,7 @@ import { faFish, faRightFromBracket } from "@fortawesome/free-solid-svg-icons";
 const ownerLinks = [
   { href: "/users", label: "ユーザー" },
   { href: "/dm", label: "DM" },
-  { href: "/about", label: "プロフィール" },
+  { href: "/about", label: "自分" },
   { href: "/admin", label: "管理" },
 ];
 const friendLinks = [
@@ -48,14 +49,14 @@ const Header: React.FC = () => {
         >
           <FontAwesomeIcon
             icon={faFish}
-            className="mr-2 text-xl text-fog transition group-hover:translate-x-1"
+            className="mr-2 text-xl text-fog transition group-hover:translate-x-1 max-[379px]:hidden"
           />
           {/* 最後は小文字のエルではなく大文字のアイ。「Blog + aI」とも読める */}
           Blog<span className="text-pink-400">a</span>
           <span className="text-accent">I</span>
         </Link>
         {session && (
-          <nav className="flex items-center gap-x-3 text-sm sm:gap-x-5 sm:text-base">
+          <nav className="flex items-center gap-x-2.5 text-sm sm:gap-x-5 sm:text-base">
             {links.map(({ href, label }) => (
               <Link
                 key={href}
@@ -69,6 +70,7 @@ const Header: React.FC = () => {
                 {label}
               </Link>
             ))}
+            <NoticeBell />
             <button
               type="button"
               aria-label="ログアウト"

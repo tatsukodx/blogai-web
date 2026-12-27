@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import type { StoredNotice } from "@/app/_types/Notice";
 import type { Post } from "@/app/_types/Post";
 import type {
   Author,
@@ -10,6 +11,7 @@ import type {
 } from "@/app/_types/User";
 import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
+import { addNotices, topUpLikes } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
 import { syncRelations } from "@/lib/relations";
 
@@ -30,6 +32,9 @@ export type Social = {
   users: User[];
   authors: Record<string, string>; // 記事ID → 書いた人のID (管理人の記事は入れない)
   guests: Record<string, Guest>; // 友達の "guest:ID" → プロフィール
+  notices: Record<string, StoredNotice[]>; // 見る人のID → 通知 (新しい順)
+  noticeReadAt: Record<string, string>; // 見る人のID → 最後に通知を見た時刻
+  imageNotesVersion: number; // 説明の書き方の版。変わったら、書き直してもらう
   imageNotes: Record<string, string>; // 記事の画像のURL → AIが見て書いた説明
   likes: Record<string, string[]>; // 記事ID → いいねした人のID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
@@ -39,6 +44,9 @@ export type Social = {
   lastPostAt: number; // 最後に自動投稿を試した時刻
   daily: { date: string; count: number }; // 1日の投稿数
 };
+
+// 画像の説明の書き方を変えたら、この数を増やす
+const currentImageNotes = 2;
 
 const initialSocial = (): Social => ({
   owner: {
@@ -51,6 +59,9 @@ const initialSocial = (): Social => ({
   users: defaultUsers,
   authors: {},
   guests: {},
+  notices: {},
+  noticeReadAt: {},
+  imageNotesVersion: currentImageNotes,
   imageNotes: {},
   likes: {},
   comments: {},
@@ -77,6 +88,10 @@ const complete = (saved: Partial<Social>): Social => {
       bio: u.bio ?? "",
     })),
   );
+  if (saved.imageNotesVersion !== currentImageNotes) {
+    social.imageNotes = {};
+    social.imageNotesVersion = currentImageNotes;
+  }
   // 前の版では、友達は名前の文字だけを保存していた
   social.guests = Object.fromEntries(
     Object.entries(social.guests as Record<string, Guest | string>).map(
@@ -132,7 +147,11 @@ export const updateSocial = async <T>(
       const [row] = await tx.$queryRaw<{ version: number }[]>`
         SELECT "version" FROM "AppState" WHERE "id" = ${id} FOR UPDATE`;
       const social = await load(tx, row?.version);
+      topUpLikes(social);
+      const before = structuredClone(social);
       const result = change(social);
+      topUpLikes(social);
+      addNotices(before, social);
       // JSON に変えられない値 (undefined など) を、ここで落とす
       const text = JSON.stringify(social);
       const value = JSON.parse(text) as Prisma.InputJsonValue;
@@ -279,4 +298,9 @@ export const removePostData = (postId: string) =>
     delete social.authors[postId];
     delete social.likes[postId];
     delete social.comments[postId];
+    for (const viewerId of Object.keys(social.notices)) {
+      social.notices[viewerId] = social.notices[viewerId].filter(
+        (n) => n.postId !== postId,
+      );
+    }
   });

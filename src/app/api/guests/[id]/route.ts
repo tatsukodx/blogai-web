@@ -57,6 +57,8 @@ export const DELETE = async (_req: Request, { params }: Context) => {
     const found = await updateSocial((social) => {
       if (!social.guests[id]) return false;
       delete social.guests[id];
+      delete social.notices[id];
+      delete social.noticeReadAt[id];
       for (const user of social.users) {
         user.relations = user.relations.filter((r) => r.userId !== id);
       }

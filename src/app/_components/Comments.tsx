@@ -62,6 +62,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const [comments, setComments] = useState<Comment[]>([]);
   const [isWriting, setIsWriting] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // 返信を書いている相手のコメント
   const [waitingCount, setWaitingCount] = useState(0); // 自分のコメントへの返事待ちの数
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
@@ -88,6 +89,22 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       ignore = true;
     };
   }, [url, isOwner, isMine]);
+
+  // 通知から来たときは、そのコメントまで動かして、しばらく枠を付ける
+  const isLoaded = comments.length > 0;
+  useEffect(() => {
+    if (!isLoaded) return;
+    const id = window.location.hash.replace("#comment-", "");
+    const element = id && document.getElementById(`comment-${id}`);
+    if (!element) return;
+    element.scrollIntoView({ block: "center" });
+    const start = setTimeout(() => setTargetId(id), 0);
+    const end = setTimeout(() => setTargetId(null), 3000);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(end);
+    };
+  }, [isLoaded]);
 
   const askMore = async () => {
     setIsWriting(true);
@@ -146,7 +163,12 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
         {toThreads(comments).map((comment) => (
           <li
             key={comment.id}
-            className={cn("animate-rise pt-4 pb-2", comment.replyTo && "ml-10")}
+            id={`comment-${comment.id}`}
+            className={cn(
+              "animate-rise rounded-lg pt-4 pb-2 transition-shadow duration-1000",
+              comment.replyTo && "ml-10",
+              targetId === comment.id && "ring-2 ring-accent",
+            )}
           >
             <AuthorLine author={comment.author} createdAt={comment.createdAt} />
             <div className="ml-12.5">

@@ -5,7 +5,8 @@ import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessCanEditPost } from "@/lib/auth";
 import { errorResponse, hasPrismaCode, readJson } from "@/lib/apiError";
-import { removePostData } from "@/lib/social";
+import { addPostMentions } from "@/lib/notices";
+import { removePostData, updateSocial } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
 type Context = { params: Promise<{ id: string }> };
@@ -36,6 +37,7 @@ export const PUT = async (req: Request, { params }: Context) => {
       },
     });
     await removeUnusedImages(before);
+    await updateSocial((social) => addPostMentions(social, id, input.content));
     after(() => addCalledComments(id));
     return NextResponse.json(post);
   } catch (e) {
