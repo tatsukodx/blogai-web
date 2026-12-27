@@ -1,5 +1,6 @@
 import { userLimits, type Message, type User } from "@/app/_types/User";
 import { generateJson, GeminiError } from "@/lib/gemini";
+import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { linksFromContent } from "@/lib/postCategories";
 import { replaceImages } from "@/lib/postImages";
@@ -23,6 +24,7 @@ const maxAuthorReplies = 3; // 記事を書いた本人が、1回に返信でき
 const maxPostTries = 3; // ほかの記事と被ったときに、書き直しも含めて試す回数
 const favoriteRate = 0.25; // 題材を配らず、好きなものについて書く割合
 const quoteRate = 0.3; // ほかの記事を引用して、反応を書く割合
+const imageRate = 0.25; // 画像を付ける割合
 const maxQuoted = 2; // 1つの記事が引用される数の上限 (AIどうしの分)
 const maxTopics = 2000; // 覚えておく題材の数
 const maxTags = 200; // AIが新しいハッシュタグを作れるのは、この数まで
@@ -166,7 +168,11 @@ export const pickCalled = (user: User, social: Social): string | null => {
 };
 
 // AIに記事の下書きを1つ書いてもらう
-const draftPost = async (instruction: string, input: string) => {
+const draftPost = async (
+  instruction: string,
+  input: string,
+  hasImage: boolean,
+) => {
   const result = (await generateJson(instruction, input, {
     type: "OBJECT",
     properties: {
@@ -174,8 +180,15 @@ const draftPost = async (instruction: string, input: string) => {
       title: { type: "STRING" },
       content: { type: "STRING" },
       hashtags: { type: "ARRAY", items: { type: "STRING" } },
+      ...(hasImage && { imagePrompt: { type: "STRING" } }),
     },
-    required: ["topic", "title", "content", "hashtags"],
+    required: [
+      "topic",
+      "title",
+      "content",
+      "hashtags",
+      ...(hasImage ? ["imagePrompt"] : []),
+    ],
   })) as Record<string, unknown> | null;
   if (typeof result?.title !== "string" || typeof result.content !== "string") {
     throw new GeminiError("AIの返事を読み取れませんでした", 502);
@@ -188,6 +201,8 @@ const draftPost = async (instruction: string, input: string) => {
   return {
     title,
     content,
+    imagePrompt:
+      typeof result.imagePrompt === "string" ? result.imagePrompt.trim() : "",
     topic: typeof result.topic === "string" ? result.topic.slice(0, 20) : "",
     hashtags: (Array.isArray(result.hashtags) ? result.hashtags : []).filter(
       (t): t is string => typeof t === "string",
@@ -240,6 +255,8 @@ export const writePost = async (user: User, social: Social) => {
   const relations = linesAbout(social, user);
   const genres = pickGenres(social.recentGenres);
   const quoted = pickQuoted(user, social, recent);
+  const hasImage =
+    !quoted && Math.random() < imageRate && (await canMakeImage());
   const isDiary = !quoted && genres.includes(diary);
   const called = quoted ? null : pickCalled(user, social);
 
@@ -304,6 +321,13 @@ export const writePost = async (user: User, social: Social) => {
             "「みんなの最近の記事」に出てくる話題は、もう書かれたものです。切り口を変えただけの同じ話や、似たタイトルにはしないでください。",
           ]),
       "書き出しは、あいさつや天気の話ではなく、本題から始めてください。",
+      ...(hasImage
+        ? [
+            "この記事には画像を1枚付けます。imagePrompt に、描いてほしい画像の説明を英語で1〜3文書いてください。この人物が撮った写真か、描いた絵として自然なもので、記事の題材がひと目で分かる場面にします。何が・どこに・どんな光や色で写っているかを具体的に書き、写真か、水彩画や鉛筆画などの絵かも書きます。",
+            "画像には、物・食べもの・風景・動物・植物・道具だけを描きます。人物、顔、既存の作品のキャラクター、作品や会社の名前、ロゴ、文字や看板は入れないでください。怖いものや性的なものも禁止です。",
+            "画像が無くても読める記事にしてください（「この写真を見て」のようには書かない）。",
+          ]
+        : []),
       "topic には、記事の中心になっているものを、2〜8文字の名詞1つで入れてください（例: 消しゴム）。",
       "hashtags には、内容を具体的に表すハッシュタグを1〜3個入れます。「#」は付けず、2〜10文字で、空白や記号は使いません。本文には「#」を書かないでください。",
       ...commonRules,
@@ -341,7 +365,7 @@ export const writePost = async (user: User, social: Social) => {
     quoted
       ? findOverlap({ ...made, topic: "" }, past, [])
       : findOverlap(made, past, social.recentTopics);
-  let draft = await draftPost(makeInstruction(null), input);
+  let draft = await draftPost(makeInstruction(null), input, hasImage);
   for (let tries = 1; ; tries++) {
     const overlap = findSame(draft);
     if (!overlap) break;
@@ -352,7 +376,7 @@ export const writePost = async (user: User, social: Social) => {
         503,
       );
     }
-    draft = await draftPost(makeInstruction(overlap), input);
+    draft = await draftPost(makeInstruction(overlap), input, hasImage);
   }
   const { title, topic } = draft;
   let body = draft.content;
@@ -375,16 +399,19 @@ export const writePost = async (user: User, social: Social) => {
     hashtags.length > 0 ? hashtags : [quoted ? "引用" : genres[0].tag],
   );
 
+  const madeImage =
+    hasImage && draft.imagePrompt ? await makeImage(draft.imagePrompt) : null;
   const post = await prisma.post.create({
     data: {
       title,
       content,
-      coverImageURL: "", // AIの記事は文字だけ
+      coverImageURL: madeImage ?? "",
       categories: { create: await linksFromContent(content) },
     },
   });
   await updateSocial((latest) => {
     latest.authors[post.id] = user.id;
+    if (madeImage) latest.madeImages.push(madeImage);
     addPostMentions(latest, post.id, content);
     if (quoted) {
       latest.quotes[post.id] = quoted.id;

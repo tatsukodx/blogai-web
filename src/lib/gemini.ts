@@ -76,8 +76,8 @@ export const generateJson = async (
       500,
     );
   }
-  // 公開すると誰かが使い続けるかもしれないので、1日の回数に上限を付ける
-  const limit = Number(process.env.AI_DAILY_LIMIT) || 300;
+  // 止まらなくなったときや、使われすぎたときのための、1日の回数の上限
+  const limit = Number(process.env.AI_DAILY_LIMIT) || 2000;
   if ((await countUp(`ai:${todayInJapan()}`, 24 * 60)) > limit) {
     throw new GeminiError(
       "今日のAIはもうお休みです。また明日来てください",

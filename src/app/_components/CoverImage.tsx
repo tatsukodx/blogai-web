@@ -2,11 +2,15 @@
 import { useState } from "react";
 import Image from "next/image";
 
-type Props = { url: string; alt: string };
+type Props = {
+  url: string;
+  alt: string;
+  isMade?: boolean; // AIが作った画像なら true
+};
 
 // 記事のカバー画像。どのサイトの画像URLでも表示できるように
 // unoptimized を付け、読み込めないときは代わりの枠を出す
-const CoverImage: React.FC<Props> = ({ url, alt }) => {
+const CoverImage: React.FC<Props> = ({ url, alt, isMade }) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   return (
@@ -24,6 +28,11 @@ const CoverImage: React.FC<Props> = ({ url, alt }) => {
           className="object-cover"
           onError={() => setFailedUrl(url)}
         />
+      )}
+      {isMade && failedUrl !== url && (
+        <span className="absolute right-2 bottom-2 rounded bg-ink/75 px-1.5 py-0.5 text-xs text-fog">
+          AIが作った画像
+        </span>
       )}
     </div>
   );

@@ -46,7 +46,7 @@ const PostSummary: React.FC<Props> = (props) => {
         />
         {thumbnail && (
           <div className="mt-3">
-            <CoverImage url={thumbnail} alt="" />
+            <CoverImage url={thumbnail} alt="" isMade={post.isCoverMade} />
           </div>
         )}
       </Link>

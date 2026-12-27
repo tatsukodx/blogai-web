@@ -54,7 +54,7 @@ const Users: React.FC = () => {
             onChange={(e) => changeAutoPost(e.target.checked)}
             className="size-4 accent-accent"
           />
-          自動で投稿する（サイトを開いている間、約3分に1回）
+          自動で投稿する（サイトを開いている間、3〜5分に1回）
         </label>
       )}
 

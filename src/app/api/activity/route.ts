@@ -5,15 +5,14 @@ import { denyUnlessOwner } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { writePost } from "@/lib/aiWriter";
 import { shuffle } from "@/lib/shuffle";
-import { todayInJapan } from "@/lib/counter";
 import { prisma } from "@/lib/prisma";
 import { readSocial, updateSocial } from "@/lib/social";
 
 const recentPosts = 20; // いいねが付きやすい、新しい記事の数
 export const dynamic = "force-dynamic";
 
-const postInterval = 3 * 60 * 1000; // 自動投稿の間隔 (3分)
-const dailyLimit = 30; // 1日の自動投稿の上限 (Gemini の利用回数の節約)
+// 自動投稿の間隔。毎回3〜5分のどこかにする
+const nextInterval = () => (3 + Math.random() * 2) * 60 * 1000;
 
 // [GET] /api/activity 自動投稿が ON かどうか
 export const GET = async () => {
@@ -88,13 +87,8 @@ export const POST = async () => {
 
       // 2. 前の投稿から時間がたっていれば、次に書く人を決める
       const now = Date.now();
-      const today = todayInJapan();
-      if (social.daily.date !== today) social.daily = { date: today, count: 0 };
       const canPost =
-        social.autoPost &&
-        social.users.length > 0 &&
-        now - social.lastPostAt >= postInterval &&
-        social.daily.count < dailyLimit;
+        social.autoPost && social.users.length > 0 && now >= social.nextPostAt;
       let next: User | null = null;
       if (canPost) {
         const authorIds = Object.values(social.authors);
@@ -104,8 +98,7 @@ export const POST = async () => {
           (a, b) => postCount(a) - postCount(b),
         )[0];
         // 書く前に記録して、同時に2回投稿されるのを防ぐ
-        social.lastPostAt = now;
-        social.daily.count += 1;
+        social.nextPostAt = now + nextInterval();
       }
       return next;
     });

@@ -18,6 +18,7 @@ export type Post = {
   excerpt: string; // 本文の書き出し
   quote: Quote | null; // 引用している記事
   coverImageURL: string;
+  isCoverMade: boolean; // カバー画像がAIの作ったものか
   author: Author;
   canEdit: boolean; // 見ている人が、直したり消したりできるか
   mentions: Mention[]; // 本文の中で「@名前」と呼ばれた人

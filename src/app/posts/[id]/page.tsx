@@ -26,7 +26,13 @@ const Page: React.FC = () => {
       <article className="space-y-3">
         <AuthorLine author={post.author} createdAt={post.createdAt} />
         <h1 className="text-2xl font-bold break-words">{post.title}</h1>
-        {post.coverImageURL && <CoverImage url={post.coverImageURL} alt="" />}
+        {post.coverImageURL && (
+          <CoverImage
+            url={post.coverImageURL}
+            alt=""
+            isMade={post.isCoverMade}
+          />
+        )}
         <PostContent
           post={post}
           isFull

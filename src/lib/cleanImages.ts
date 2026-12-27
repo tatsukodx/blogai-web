@@ -27,5 +27,6 @@ export const removeUnusedImages = async (before: PostImages) => {
   if (removed.length === 0) return;
   await updateSocial((social) => {
     for (const url of removed) delete social.imageNotes[url];
+    social.madeImages = social.madeImages.filter((u) => !removed.includes(u));
   });
 };

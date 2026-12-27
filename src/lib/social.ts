@@ -45,8 +45,8 @@ export type Social = {
   topicStock: string[]; // まだ使っていない題材
   quotes: Record<string, string>; // 記事ID → 引用している記事のID
   autoPost: boolean;
-  lastPostAt: number; // 最後に自動投稿を試した時刻
-  daily: { date: string; count: number }; // 1日の投稿数
+  nextPostAt: number; // 次に自動投稿をする時刻
+  madeImages: string[]; // AIが作った画像のURL
 };
 
 // 画像の説明の書き方を変えたら、この数を増やす
@@ -75,8 +75,8 @@ const initialSocial = (): Social => ({
   topicStock: [...firstWords],
   quotes: {},
   autoPost: true,
-  lastPostAt: 0,
-  daily: { date: "", count: 0 },
+  nextPostAt: 0,
+  madeImages: [],
 });
 
 // 保存してある JSON に、あとから増やした項目を補う
@@ -278,6 +278,7 @@ type BasePost = Omit<
   | "liked"
   | "likedBy"
   | "commentCount"
+  | "isCoverMade"
 >;
 
 // DB の記事に、書いた人・いいね・コメント数を付け足す
@@ -297,6 +298,7 @@ export const withSocial = (
     likedBy: likes.flatMap(
       (id) => social.users.find((u) => u.id === id)?.name ?? [],
     ),
+    isCoverMade: social.madeImages.includes(post.coverImageURL),
     commentCount: social.comments[post.id]?.length ?? 0,
   };
 };
