@@ -181,23 +181,29 @@ const pickCallee = (
   user: User,
   social: Social,
   excludedIds: string[],
-): string | null => {
+): { name: string; about: string } | null => {
   const people =
     Math.random() < humanMentionRate
       ? [
-          { id: "owner", name: social.owner.name },
-          ...Object.entries(social.guests).map(([id, { name }]) => ({
+          { id: "owner", name: social.owner.name, about: social.owner.bio },
+          ...Object.entries(social.guests).map(([id, { name, bio }]) => ({
             id,
             name,
+            about: bio,
           })),
         ]
-      : social.users.filter((u) => comesWhenCalled(u, false));
+      : social.users
+          .filter((u) => comesWhenCalled(u, false))
+          .map(({ id, name, style }) => ({ id, name, about: style }));
   const candidates = shuffle(
     people.filter((p) => p.id !== user.id && !excludedIds.includes(p.id)),
   );
   const related = candidates.filter((p) => isRelated(social, user.id, p.id));
   const useRelated = related.length > 0 && Math.random() < 0.7;
-  return (useRelated ? related : candidates)[0]?.name ?? null;
+  const chosen = (useRelated ? related : candidates)[0];
+  return chosen
+    ? { name: chosen.name, about: toPlainText(chosen.about).slice(0, 100) }
+    : null;
 };
 
 // AIに記事の下書きを1つ書いてもらう
@@ -343,7 +349,7 @@ export const writePost = async (user: User, social: Social) => {
         : []),
       ...(called
         ? [
-            `本文のどこかで、必ず1回「@${called} 」と書いて${called}に呼びかけてください（うしろに空白を入れます）。質問する、すすめる、からかう、お礼を言うなど、2人の関係に合った自然な内容にし、口調も関係に合わせます。`,
+            `本文のどこかで、必ず1回「@${called} 」と書いて${called}に呼びかけてください（うしろに空白を入れます）。質問する、すすめる、からかう、お礼を言うなど、2人の関係に合った自然な内容にし、口調も関係に合わせます。「@${called} 」のすぐ後ろの文は、必ず${called}本人に向けて書いてください。ほかの人に言うことを、そこに書いてはいけません。`,
           ]
         : ["本文に「@」は使わないでください。"]),
       "タイトルは5〜30文字で、内容が具体的にわかるもの。本文は日本語で80〜350文字。長さは気分に合わせ、読みやすく改行してください。",
@@ -940,7 +946,14 @@ export const writeComments = async (
   const caller =
     Math.random() < commentMentionRate ? shuffle(callers)[0] : undefined;
   const callee =
-    caller && pickCallee(caller.user, social, [authorId, ...calledIds]);
+    caller &&
+    // もう会話にいる人は、返信で話せるので呼ばない
+    pickCallee(caller.user, social, [
+      authorId,
+      ...calledIds,
+      ...users.map((u) => u.id),
+      ...existing.map((c) => c.userId),
+    ]);
   const call = caller && callee && { from: caller.label, to: callee };
 
   const instruction = [
@@ -973,9 +986,11 @@ export const writeComments = async (
       : []),
     ...(call
       ? [
-          `${call.from}は、コメントの中で必ず1回「@${call.to} 」と書いて${call.to}に呼びかけてください（うしろに空白を入れます）。意見を聞く、話を振る、巻きこむ、自慢するなど、記事の内容と2人の関係に合った呼び方にします。ほかの人は「@」を使いません。`,
+          `${call.from}は、コメントのあとに、まだここにいない${call.to.name}を呼びます。その呼びかけだけを、${call.from}の call に40文字以内で書いてください。${call.to.name}に意見を聞く、話を振る、巻きこむなど、${call.to.name}本人だけに向けたひとことです。先頭に「@${call.to.name}」が自動で付くので、名前は書きません。`,
+          `${call.to.name}は、記事やほかのコメントに出てくる人とは別の人です${call.to.about ? `（${call.to.about}）` : ""}。ほかの人への文句や返事を call に書かないでください。呼ぶのが不自然な流れなら、call は空の文字にします。ほかの人の call も空の文字です。`,
         ]
-      : ["本文に「@」は使わないでください。"]),
+      : []),
+    "text に「@」は使わないでください。",
     "ほかの人のコメントへの返信なら replyTo に相手の名前を、記事そのものへの感想なら空の文字を入れます。返信は、すでにあるコメントか、自分より前に書かれたコメントにだけできます。",
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で書いてください。ほかの人の口ぐせや語尾を混ぜないでください。",
     "1つのコメントは120文字以内。性格と口調の違いがはっきり分かるようにしてください。",
@@ -1015,8 +1030,17 @@ export const writeComments = async (
           },
           text: { type: "STRING", description: "コメント本文" },
           isHeated: { type: "BOOLEAN" },
+          ...(call && {
+            call: { type: "STRING", description: "いない人への呼びかけ" },
+          }),
         },
-        propertyOrdering: ["speaker", "replyTo", "text", "isHeated"],
+        propertyOrdering: [
+          "speaker",
+          "replyTo",
+          "text",
+          "isHeated",
+          ...(call ? ["call"] : []),
+        ],
         required: ["speaker", "replyTo", "text", "isHeated"],
       },
     },
@@ -1042,10 +1066,16 @@ export const writeComments = async (
     } else if (mine.length > 0) {
       continue; // ほかの人は1回に1つまで
     }
+    // 呼びかけは本文と分けて書いてもらい、ここで正しい相手の @ を付ける
+    const calling =
+      call && user === caller?.user && typeof item.call === "string"
+        ? toPlainText(item.call).replace(/[@＠]/g, "").slice(0, 100)
+        : "";
     added.push({
       id: crypto.randomUUID(),
       userId: user.id,
-      text: text.slice(0, 300),
+      text:
+        text.slice(0, 300) + (calling ? `\n@${call!.to.name} ${calling}` : ""),
       createdAt: new Date().toISOString(),
       likes: [],
       ...(target && { replyTo: target.id }),
