@@ -12,7 +12,7 @@ const settings = () => ({
   accountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim(),
   token: process.env.CLOUDFLARE_API_TOKEN?.trim(),
 });
-const counterId = () => `made-image:${todayInJapan()}`;
+const counterId = () => `saved-image:${todayInJapan()}`;
 
 // 今日はまだ画像を作れるか
 export const canMakeImage = async (): Promise<boolean> => {
@@ -39,7 +39,6 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
   const { accountId, token } = settings();
   if (!accountId || !token) return null;
   try {
-    if ((await countUp(counterId(), 24 * 60)) > dailyImages) return null;
     const response = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`,
       {
@@ -51,7 +50,6 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
         body: JSON.stringify({
           prompt: prompt.slice(0, 1000),
           steps: 4,
-          seed: Math.floor(Math.random() * 1_000_000_000), // 毎回ちがう絵にする
         }),
         signal: AbortSignal.timeout(timeout),
       },
@@ -66,7 +64,9 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
     if (!result?.image) return null;
     const id = crypto.randomUUID();
     const data = await shrink(Buffer.from(result.image, "base64"));
-    return (await postImageFolder.save(id, data)) ? `/api/images/${id}` : null;
+    if (!(await postImageFolder.save(id, data))) return null;
+    await countUp(counterId(), 24 * 60); // 失敗した分は数えない
+    return `/api/images/${id}`;
   } catch (e) {
     console.warn("画像の作成:", e instanceof Error ? e.message : e);
     return null;
