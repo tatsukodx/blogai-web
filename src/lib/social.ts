@@ -1,0 +1,250 @@
+import type { Prisma } from "@/generated/prisma/client";
+import type { Post } from "@/app/_types/Post";
+import type {
+  Author,
+  Comment,
+  Message,
+  Profile,
+  User,
+} from "@/app/_types/User";
+import { defaultUsers } from "@/lib/defaultUsers";
+import { findMentions } from "@/lib/mentions";
+import { prisma } from "@/lib/prisma";
+import { syncRelations } from "@/lib/relations";
+
+// 「書いた人・いいね・コメント」などは、1つの JSON にまとめて AppState に保存する
+
+export type StoredComment = {
+  id: string;
+  userId: string; // AIユーザーのID、"owner"、または友達の "guest:ID"
+  guestName?: string; // 友達が書いたときの名前
+  text: string;
+  createdAt: string;
+  likes: string[]; // いいねした人のID
+  replyTo?: string; // 返信先のコメントのID
+};
+
+export type Social = {
+  owner: Profile; // 管理人 (自分)
+  users: User[];
+  authors: Record<string, string>; // 記事ID → 書いたユーザーのID
+  likes: Record<string, string[]>; // 記事ID → いいねした人のID
+  comments: Record<string, StoredComment[]>; // 記事ID → コメント
+  dms: Record<string, Message[]>; // ユーザーのID → DM のやりとり
+  recentGenres: string[]; // 最近すすめた記事の題材
+  autoPost: boolean;
+  lastPostAt: number; // 最後に自動投稿を試した時刻
+  daily: { date: string; count: number }; // 1日の投稿数
+};
+
+const initialSocial = (): Social => ({
+  owner: {
+    name: "管理人",
+    bio: "このブログの水槽を世話しています。プログラミングの勉強の記録も書きます。",
+    icon: "owner",
+    color: "amber",
+    image: null,
+  },
+  users: defaultUsers,
+  authors: {},
+  likes: {},
+  comments: {},
+  dms: {},
+  recentGenres: [],
+  autoPost: true,
+  lastPostAt: 0,
+  daily: { date: "", count: 0 },
+});
+
+// 保存してある JSON に、あとから増やした項目を補う
+const complete = (saved: Partial<Social>): Social => {
+  const initial = initialSocial();
+  const social = {
+    ...initial,
+    ...saved,
+    owner: { ...initial.owner, ...saved.owner },
+  };
+  social.users = syncRelations(
+    social.users.map((u) => ({
+      ...u,
+      image: u.image ?? null,
+      relations: u.relations ?? [],
+      bio: u.bio ?? "",
+    })),
+  );
+  return social;
+};
+
+const id = "social";
+
+// 最後に読んだ内容。番号 (version) が同じなら、大きな JSON を読み直さずに済ませる
+let cache: { version: number; text: string } | null = null;
+
+const load = async (
+  db: Prisma.TransactionClient,
+  version: number | undefined,
+): Promise<Social> => {
+  if (version === undefined) return initialSocial();
+  if (cache?.version !== version) {
+    const row = await db.appState.findUniqueOrThrow({ where: { id } });
+    cache = { version: row.version, text: JSON.stringify(row.value) };
+  }
+  return complete(JSON.parse(cache.text) as Partial<Social>);
+};
+
+export const readSocial = async (): Promise<Social> => {
+  const row = await prisma.appState.findUnique({
+    where: { id },
+    select: { version: true },
+  });
+  return load(prisma, row?.version);
+};
+
+// 同時に書き込んでデータが消えないよう、行に鍵をかけて1つずつ順番に変える
+export const updateSocial = async <T>(
+  change: (social: Social) => T,
+): Promise<T> => {
+  const { result, saved } = await prisma.$transaction(
+    async (tx) => {
+      const [row] = await tx.$queryRaw<{ version: number }[]>`
+        SELECT "version" FROM "AppState" WHERE "id" = ${id} FOR UPDATE`;
+      const social = await load(tx, row?.version);
+      const result = change(social);
+      // JSON に変えられない値 (undefined など) を、ここで落とす
+      const text = JSON.stringify(social);
+      const value = JSON.parse(text) as Prisma.InputJsonValue;
+      const { version } = await tx.appState.upsert({
+        where: { id },
+        update: { value, version: { increment: 1 } },
+        create: { id, value },
+        select: { version: true },
+      });
+      return { result, saved: { version, text } };
+    },
+    { maxWait: 10_000, timeout: 15_000 },
+  );
+  // 保存できたことが確実になってから覚える
+  if (!cache || cache.version < saved.version) cache = saved;
+  return result;
+};
+
+// いいねを付ける / 外す
+export const toggleId = (ids: string[], id: string): string[] =>
+  ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
+
+export const toAuthor = (
+  social: Social,
+  userId: string | undefined,
+  guestName?: string,
+): Author => {
+  if (!userId || userId === "owner") {
+    const { name, icon, color, image } = social.owner;
+    return {
+      id: "owner",
+      name,
+      icon,
+      color,
+      image,
+      isAi: false,
+    };
+  }
+  if (userId.startsWith("guest:")) {
+    return {
+      id: "guest",
+      name: guestName ?? "友達",
+      icon: "unknown",
+      color: "slate",
+      image: null,
+      isAi: false,
+    };
+  }
+  const user = social.users.find((u) => u.id === userId);
+  return user
+    ? {
+        id: user.id,
+        name: user.name,
+        icon: user.icon,
+        color: user.color,
+        image: user.image ?? null,
+        isAi: true,
+      }
+    : {
+        id: "unknown",
+        name: "退会したユーザー",
+        icon: "unknown",
+        color: "slate",
+        image: null,
+        isAi: true,
+      };
+};
+
+// 「@名前」で呼べる人の一覧
+export const mentionable = (social: Social) => [
+  ...social.users,
+  { id: "owner", name: social.owner.name },
+];
+
+// コメントを書いた人の名前
+export const commenterName = (social: Social, comment: StoredComment) =>
+  toAuthor(social, comment.userId, comment.guestName).name;
+
+// このコメントを消せるか。管理人はどれでも、友達は自分のものだけ
+export const canDelete = (comment: StoredComment, viewerId: string) =>
+  viewerId === "me" || comment.userId === viewerId;
+
+// viewerId は見ている人のID (管理人なら "me")
+export const toComments = (
+  social: Social,
+  postId: string,
+  viewerId: string,
+): Comment[] => {
+  const list = social.comments[postId] ?? [];
+  return list.map((c) => {
+    const parent = list.find((p) => p.id === c.replyTo);
+    return {
+      id: c.id,
+      text: c.text,
+      mentions: findMentions(c.text, mentionable(social)),
+      createdAt: c.createdAt,
+      author: toAuthor(social, c.userId, c.guestName),
+      likeCount: c.likes.length,
+      liked: c.likes.includes(viewerId),
+      canDelete: canDelete(c, viewerId),
+      replyTo: parent
+        ? { id: parent.id, name: commenterName(social, parent) }
+        : null,
+    };
+  });
+};
+
+type BasePost = Omit<
+  Post,
+  "author" | "mentions" | "likeCount" | "liked" | "likedBy" | "commentCount"
+>;
+
+// DB の記事に、書いた人・いいね・コメント数を付け足す
+export const withSocial = (
+  social: Social,
+  post: BasePost,
+  viewerId: string,
+): Post => {
+  const likes = social.likes[post.id] ?? [];
+  return {
+    ...post,
+    author: toAuthor(social, social.authors[post.id]),
+    mentions: findMentions(post.content, mentionable(social)),
+    likeCount: likes.length,
+    liked: likes.includes(viewerId),
+    likedBy: likes.flatMap(
+      (id) => social.users.find((u) => u.id === id)?.name ?? [],
+    ),
+    commentCount: social.comments[post.id]?.length ?? 0,
+  };
+};
+
+export const removePostData = (postId: string) =>
+  updateSocial((social) => {
+    delete social.authors[postId];
+    delete social.likes[postId];
+    delete social.comments[postId];
+  });

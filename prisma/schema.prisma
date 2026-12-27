@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// 投稿記事
+model Post {
+  id            String         @id @default(uuid())
+  title         String
+  content       String
+  coverImageURL String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  categories    PostCategory[]
+}
+
+// カテゴリ
+model Category {
+  id        String         @id @default(uuid())
+  name      String         @unique
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  posts     PostCategory[]
+}
+
+// 投稿記事とカテゴリを紐づける中間テーブル
+model PostCategory {
+  id         String   @id @default(uuid())
+  postId     String
+  categoryId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+
+// いいね・コメント・AIユーザーの設定などを、まとめて JSON で保存する
+model AppState {
+  id      String @id
+  version Int    @default(1) // 書き換えるたびに1増える
+  value   Json
+}
+
+// アイコンや記事の画像。id は「images/ID」のような形
+model StoredImage {
+  id   String @id
+  data Bytes
+}
+
+// 回数の記録 (ログインの失敗や、AIを使った回数)。期限が来たら0に戻る
+model Counter {
+  id        String   @id
+  count     Int
+  expiresAt DateTime
+}
