@@ -1,4 +1,5 @@
 import {
+  appearances,
   userColors,
   userIcons,
   userLimits,
@@ -115,6 +116,7 @@ export const parseUserInput = (body: unknown): UserInput | null => {
     name,
     style,
     topic,
+    appear = "normal",
     groups = [],
     relations,
     bio,
@@ -126,6 +128,7 @@ export const parseUserInput = (body: unknown): UserInput | null => {
     typeof name !== "string" ||
     typeof style !== "string" ||
     typeof topic !== "string" ||
+    !Object.hasOwn(appearances, appear) ||
     !Array.isArray(groups) ||
     !groups.every((g) => typeof g === "string") ||
     !Array.isArray(relations) ||
@@ -143,6 +146,7 @@ export const parseUserInput = (body: unknown): UserInput | null => {
     name: name.trim(),
     style: style.trim(),
     topic: topic.trim(),
+    appear,
     groups: [...new Set(groups.map(cleanGroupName).filter(Boolean))],
     relations: relations.map(({ userId, label, mutual, auto }) => ({
       userId,

@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { addComments, continueFight } from "@/lib/addComments";
+import { addComments, continueTalk } from "@/lib/addComments";
 import { denyUnlessOwner } from "@/lib/auth";
 import { aiErrorResponse, errorResponse } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
@@ -30,8 +30,9 @@ export const POST = async (_req: Request, { params }: Context) => {
   if (denied) return denied;
   const { id } = await params;
   try {
+    const since = new Date().toISOString();
     const social = await addComments(id, readersPerRequest);
-    after(() => continueFight(id));
+    after(() => continueTalk(id, since));
     return NextResponse.json(toComments(social, id, "me"));
   } catch (e) {
     return aiErrorResponse(e, "コメントの作成に失敗しました");

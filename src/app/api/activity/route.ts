@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
 import { finishAiPost } from "@/lib/addComments";
+import { activeUsers } from "@/lib/appear";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { pickDmSender, sendFirstDm } from "@/lib/dm";
@@ -71,7 +72,7 @@ export const POST = async () => {
         })),
       ]);
       const candidates = targets.flatMap(({ likes, authorId, weight }) =>
-        social.users
+        activeUsers(social)
           .filter((u) => u.id !== authorId && !likes.includes(u.id))
           .map((u) => ({
             likes,
@@ -90,13 +91,15 @@ export const POST = async () => {
       // 2. 前の投稿から時間がたっていれば、次に書く人を決める
       const now = Date.now();
       const canPost =
-        social.autoPost && social.users.length > 0 && now >= social.nextPostAt;
+        social.autoPost &&
+        activeUsers(social).length > 0 &&
+        now >= social.nextPostAt;
       let next: User | null = null;
       if (canPost) {
         const authorIds = Object.values(social.authors);
         const postCount = (u: User) =>
           authorIds.filter((a) => a === u.id).length;
-        next = shuffle(social.users).sort(
+        next = shuffle(activeUsers(social)).sort(
           (a, b) => postCount(a) - postCount(b),
         )[0];
         // 書く前に記録して、同時に2回投稿されるのを防ぐ

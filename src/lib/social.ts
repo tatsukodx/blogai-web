@@ -27,6 +27,7 @@ export type StoredComment = {
   likes: string[]; // いいねした人のID
   replyTo?: string; // 返信先のコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
+  isFight?: boolean; // 言い合いの続きとして書かれたコメントなら true
 };
 
 export type Chat = {
@@ -115,6 +116,7 @@ const complete = (
     social.users.map((u) => ({
       ...u,
       image: u.image ?? null,
+      appear: u.appear ?? "normal",
       groups: u.groups ?? [],
       relations: u.relations ?? [],
       bio: u.bio ?? "",

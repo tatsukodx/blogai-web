@@ -1,5 +1,6 @@
 import {
   authorIdOf,
+  findCalls,
   findFight,
   pickReaders,
   pickResponders,
@@ -7,6 +8,7 @@ import {
   writeFight,
   writeReplies,
 } from "@/lib/aiWriter";
+import { comesWhenCalled } from "@/lib/appear";
 import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
@@ -78,7 +80,8 @@ const countCalled = async (postId: string): Promise<number> => {
   const { content } = await findPost(postId);
   const social = await readSocial();
   const doneIds = (social.comments[postId] ?? []).map((c) => c.userId);
-  const called = findMentions(content, social.users).filter(
+  const callable = social.users.filter((u) => comesWhenCalled(u, false));
+  const called = findMentions(content, callable).filter(
     ({ id }) => id !== authorIdOf(social, postId) && !doneIds.includes(id),
   );
   return Math.min(called.length, maxCalled);
@@ -89,15 +92,16 @@ const countCalled = async (postId: string): Promise<number> => {
 export const addFirstComments = async (postId: string): Promise<void> => {
   try {
     const random = 2 + Math.floor(Math.random() * 4);
+    const since = new Date().toISOString();
     await addComments(postId, Math.max(random, await countCalled(postId)));
-    await continueFight(postId);
+    await continueTalk(postId, since);
   } catch (e) {
     console.warn("最初のコメント:", e instanceof Error ? e.message : e);
   }
 };
 
 // 険悪なコメントがあれば、言い合いを続けてもらう。なければ何もしない (AIも呼ばない)
-export const continueFight = async (postId: string): Promise<void> => {
+const continueFight = async (postId: string): Promise<void> => {
   try {
     const social = await readSocial();
     const fight = findFight(social, postId);
@@ -116,6 +120,50 @@ export const continueFight = async (postId: string): Promise<void> => {
   }
 };
 
+// @で呼ばれた住人に来てもらう。1回に応えるのは2つのコメントまで
+const answerCalls = async (postId: string, since: string): Promise<void> => {
+  const calls = findCalls(await readSocial(), postId, since).slice(0, 2);
+  for (const { comment, users } of calls) {
+    try {
+      const added = await writeReplies(
+        await findPost(postId),
+        comment,
+        users,
+        await readSocial(),
+      );
+      await updateSocial((latest) => {
+        const list = latest.comments[postId] ?? [];
+        if (!list.some((c) => c.id === comment.id)) return; // 消されていた
+        const isNew = (c: { userId: string; replyTo?: string }) =>
+          !list.some((o) => o.userId === c.userId && o.replyTo === c.replyTo);
+        latest.comments[postId] = [...list, ...added.filter(isNew)];
+      });
+    } catch (e) {
+      console.warn("呼ばれた人の返事:", e instanceof Error ? e.message : e);
+    }
+  }
+};
+
+// コメントが付いたあとの続き。呼ばれた人が来て、険悪なら言い合いになる
+// 言い合いの中で助っ人が呼ばれたら、その人が来てもう一度だけ続く
+export const continueTalk = async (
+  postId: string,
+  since: string,
+): Promise<void> => {
+  try {
+    await answerCalls(postId, since);
+    const fightAt = new Date().toISOString();
+    await continueFight(postId);
+    const isHelperCalled =
+      findCalls(await readSocial(), postId, fightAt).length > 0;
+    if (!isHelperCalled) return;
+    await answerCalls(postId, fightAt);
+    await continueFight(postId);
+  } catch (e) {
+    console.warn("会話の続き:", e instanceof Error ? e.message : e);
+  }
+};
+
 // AIが記事を書いたあとの仕事。コメントを付け、減っていれば題材も足しておく
 export const finishAiPost = async (postId: string): Promise<void> => {
   await addFirstComments(postId);
@@ -127,8 +175,9 @@ export const addCalledComments = async (postId: string): Promise<void> => {
   try {
     const count = await countCalled(postId);
     if (count > 0) {
+      const since = new Date().toISOString();
       await addComments(postId, count);
-      await continueFight(postId);
+      await continueTalk(postId, since);
     }
   } catch (e) {
     console.warn("呼ばれた人のコメント:", e instanceof Error ? e.message : e);

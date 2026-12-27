@@ -1,5 +1,6 @@
 import type { StoredNotice } from "@/app/_types/Notice";
 import { findMentions } from "@/lib/mentions";
+import { activeUsers } from "@/lib/appear";
 import type { Social, StoredComment } from "@/lib/social";
 
 // 通知を受け取るのは人間 (管理人と友達) だけ。AIユーザーには送らない
@@ -133,8 +134,12 @@ const topUp = (
   authorId: string,
 ): string[] => {
   const others = unique(reactors.map(toUserId)).filter((id) => id !== authorId);
-  const aiIds = social.users.map((u) => u.id).filter((id) => id !== authorId);
-  const next = unique([...likes, ...others.filter((id) => aiIds.includes(id))]);
+  const isAi = (id: string) => social.users.some((u) => u.id === id);
+  const next = unique([...likes, ...others.filter(isAi)]);
+  // 足りない分は、ふだんから動いている人が補う
+  const aiIds = activeUsers(social)
+    .map((u) => u.id)
+    .filter((id) => id !== authorId);
   // だれが補うかは、記事やコメントごとに決まった順番にする
   // (毎回変わると、変える前と後を比べられない)
   const start = [...targetId].reduce((n, c) => n + c.charCodeAt(0), 0);

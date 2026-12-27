@@ -1,6 +1,7 @@
 import { userLimits, type Message, type User } from "@/app/_types/User";
 import { generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
+import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { linksFromContent } from "@/lib/postCategories";
 import { replaceImages } from "@/lib/postImages";
@@ -30,6 +31,8 @@ const maxQuoted = 2; // 1つの記事が引用される数の上限 (AIどうし
 const maxTopics = 2000; // 覚えておく題材の数
 const maxTags = 200; // AIが新しいハッシュタグを作れるのは、この数まで
 const mentionRate = 0.5; // 記事の中で誰かを @ で呼ぶ割合
+const commentMentionRate = 0.4; // コメントの中で、だれかを @ で呼ぶ割合
+const helperRate = 0.6; // 言い合いで、助っ人を @ で呼ぶ割合
 const humanMentionRate = 0.15; // そのうち、人間 (管理人か友達) を呼ぶ割合
 
 const commonRules = [
@@ -158,7 +161,10 @@ const linesAbout = (social: Social, user: User) => {
 // 人間ばかり呼ばれないよう、ふだんはAIユーザーどうしで呼び合う
 export const pickCalled = (user: User, social: Social): string | null => {
   if (Math.random() >= mentionRate) return null;
-  const others = social.users.filter((u) => u.id !== user.id);
+  // 言い合いのときだけ来る人は、記事では呼ばない
+  const others = social.users.filter(
+    (u) => u.id !== user.id && comesWhenCalled(u, false),
+  );
   const humans = [
     { id: "owner", name: social.owner.name },
     ...Object.entries(social.guests).map(([id, { name }]) => ({ id, name })),
@@ -168,6 +174,30 @@ export const pickCalled = (user: User, social: Social): string | null => {
   const related = people.filter((p) => isRelated(social, user.id, p.id));
   const useRelated = related.length > 0 && Math.random() < 0.7;
   return shuffle(useRelated ? related : people)[0].name;
+};
+
+// コメントの中で呼びかける相手を選ぶ。まだいない人を呼んで、話の輪を広げる
+const pickCallee = (
+  user: User,
+  social: Social,
+  excludedIds: string[],
+): string | null => {
+  const people =
+    Math.random() < humanMentionRate
+      ? [
+          { id: "owner", name: social.owner.name },
+          ...Object.entries(social.guests).map(([id, { name }]) => ({
+            id,
+            name,
+          })),
+        ]
+      : social.users.filter((u) => comesWhenCalled(u, false));
+  const candidates = shuffle(
+    people.filter((p) => p.id !== user.id && !excludedIds.includes(p.id)),
+  );
+  const related = candidates.filter((p) => isRelated(social, user.id, p.id));
+  const useRelated = related.length > 0 && Math.random() < 0.7;
+  return (useRelated ? related : candidates)[0]?.name ?? null;
 };
 
 // AIに記事の下書きを1つ書いてもらう
@@ -456,13 +486,15 @@ export const pickResponders = (
     ...(parent ? [parent.userId] : []),
     authorIdOf(social, postId),
   ]);
-  const chosen = [...ids].flatMap(
-    (id) => social.users.find((u) => u.id === id) ?? [],
-  );
+  const authorId = authorIdOf(social, postId);
+  const isFighting = hasFight(social, postId);
+  const chosen = [...ids]
+    .flatMap((id) => social.users.find((u) => u.id === id) ?? [])
+    .filter((u) => u.id === authorId || comesWhenCalled(u, isFighting));
   if (chosen.length > 0) return chosen.slice(0, maxResponders);
 
   // だれも当てはまらないときは1人。書いた人と関係のある人を優先する
-  const candidates = shuffle(social.users);
+  const candidates = shuffle(activeUsers(social));
   const friend = candidates.find((u) =>
     isRelated(social, u.id, comment.userId),
   );
@@ -485,6 +517,7 @@ export const writeReplies = async (
 ): Promise<StoredComment[]> => {
   const authorId = authorIdOf(social, post.id);
   const isOwner = comment.userId === "owner";
+  const isAiWriter = social.users.some((u) => u.id === comment.userId);
   const writer = commenterName(social, comment); // コメントを書いた人
   const writerBio = (isOwner ? social.owner : social.guests[comment.userId])
     ?.bio;
@@ -492,6 +525,14 @@ export const writeReplies = async (
   const position = comments.findIndex((c) => c.id === comment.id);
   const before = comments.slice(Math.max(0, position - 12), position);
   const parent = comments.find((c) => c.id === comment.replyTo);
+  // 言い合いで呼ばれた助っ人は、呼んだ人ではなく、その言い合いの相手に向かって書く
+  const isHelper = (user: User) =>
+    user.appear === "fight" &&
+    user.id !== authorId &&
+    !!parent &&
+    parent.userId !== user.id &&
+    parent.userId !== comment.userId;
+  const helperLabels = users.filter(isHelper).map((u) => u.name);
   const relations = peopleLines(social, [
     comment.userId,
     ...users.map((u) => u.id),
@@ -505,7 +546,7 @@ export const writeReplies = async (
   );
 
   const instruction = [
-    `ブログのコメント欄で、${isOwner ? "管理人" : "ブログを見に来た人（管理人の友達）"}「${writer}」が書いたコメントに返事をします。次の人たちを演じ分けてください。`,
+    `ブログのコメント欄で、${isAiWriter ? "ブログの住人" : isOwner ? "管理人" : "ブログを見に来た人（管理人の友達）"}「${writer}」が書いたコメントに返事をします。次の人たちを演じ分けてください。`,
     ...users.map(
       (u, i) =>
         `- ${labels[i]}${u.id === authorId ? "（この記事を書いた本人）" : ""}: ${u.style}`,
@@ -527,6 +568,13 @@ export const writeReplies = async (
       : []),
     "",
     "1人1つずつ、全員が書きます。コメントの内容にきちんと答え、質問されていれば答えてください。",
+    "コメントの中で「@名前」と呼ばれている人は、呼ばれて来た本人として、呼ばれた用件に答えます。言い合いの最中に呼ばれたのなら、これまでのやりとりを読んで、だれのどの主張に何を言うかを決め、その人らしく加わってください。",
+    ...(parent && helperLabels.length > 0
+      ? [
+          `${helperLabels.join("、")}は、${writer}に助っ人として呼ばれました。${writer}への返事ではなく、言い合いの相手の${commenterName(social, parent)}に向かって、これまでの主張の弱い所を具体的に突いてください。`,
+        ]
+      : []),
+    "本文に「@」は使わないでください。",
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で書いてください。",
     "1つの返事は120文字以内。本文に自分の名前の書き出しは不要です。",
     "けんかを売られたり、納得できないことを言われたりしたら、性格に合えば引かずに言い返してかまいません。",
@@ -579,8 +627,8 @@ export const writeReplies = async (
         text: toPlainText(text).slice(0, 300),
         createdAt: new Date().toISOString(),
         likes: [],
-        replyTo: comment.id,
-        ...(item?.isHeated === true && { isHeated: true }),
+        replyTo: parent && isHelper(user) ? parent.id : comment.id,
+        ...((item?.isHeated === true || isHelper(user)) && { isHeated: true }),
       },
     ];
   });
@@ -842,7 +890,11 @@ export const pickReaders = (
     return score;
   };
   const readers = social.users
-    .filter((u) => u.id !== authorId)
+    .filter(
+      (u) =>
+        u.id !== authorId &&
+        (isActive(u) || (u.appear === "called" && calledIds.includes(u.id))),
+    )
     .map((user) => ({ user, score: priority(user) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, count)
@@ -881,6 +933,16 @@ export const writeComments = async (
     (_, i) => users[i].id !== authorId && calledIds.includes(users[i].id),
   );
 
+  // ときどき1人が、ほかの人を @ で呼ぶ
+  const callers = users.flatMap((u, i) =>
+    u.id === authorId ? [] : [{ user: u, label: labels[i] }],
+  );
+  const caller =
+    Math.random() < commentMentionRate ? shuffle(callers)[0] : undefined;
+  const callee =
+    caller && pickCallee(caller.user, social, [authorId, ...calledIds]);
+  const call = caller && callee && { from: caller.label, to: callee };
+
   const instruction = [
     "ブログ記事のコメント欄に書き込む、次の人たちを演じ分けてください。",
     ...users.map(
@@ -909,6 +971,11 @@ export const writeComments = async (
           `記事の中で「@名前」と呼びかけられている人: ${calledLabels.join("、")}。この人たちは必ず、呼ばれたことに気づいた本人として、呼びかけの内容に答えるコメントを書きます。`,
         ]
       : []),
+    ...(call
+      ? [
+          `${call.from}は、コメントの中で必ず1回「@${call.to} 」と書いて${call.to}に呼びかけてください（うしろに空白を入れます）。意見を聞く、話を振る、巻きこむ、自慢するなど、記事の内容と2人の関係に合った呼び方にします。ほかの人は「@」を使いません。`,
+        ]
+      : ["本文に「@」は使わないでください。"]),
     "ほかの人のコメントへの返信なら replyTo に相手の名前を、記事そのものへの感想なら空の文字を入れます。返信は、すでにあるコメントか、自分より前に書かれたコメントにだけできます。",
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で書いてください。ほかの人の口ぐせや語尾を混ぜないでください。",
     "1つのコメントは120文字以内。性格と口調の違いがはっきり分かるようにしてください。",
@@ -1017,7 +1084,9 @@ export const findFight = (social: Social, postId: string): Fight | null => {
 
   // 見ていた人も、ときどき口をはさむ。2人と関係のある人が来やすい
   const others = shuffle(
-    social.users.filter((u) => u.id !== attacker.id && u.id !== targetId),
+    activeUsers(social).filter(
+      (u) => u.id !== attacker.id && u.id !== targetId,
+    ),
   ).sort((a, b) => {
     const close = (u: User) =>
       Number(isRelated(social, u.id, attacker.id)) +
@@ -1054,6 +1123,19 @@ export const writeFight = async (
     targetId,
     ...speakers.map((u) => u.id),
   ]);
+  // 「言い合いのときだけ現れる人」がいれば、助っ人として呼ぶことがある
+  const helper =
+    Math.random() < helperRate
+      ? shuffle(
+          social.users.filter(
+            (u) =>
+              u.appear === "fight" &&
+              u.id !== start.userId &&
+              u.id !== targetId &&
+              !comments.some((c) => c.userId === u.id),
+          ),
+        )[0]
+      : undefined;
   const count = isWithHuman
     ? speakers.length
     : 3 + Math.floor(Math.random() * 4); // 3〜6回言い返す
@@ -1078,7 +1160,9 @@ export const writeFight = async (
               ]
             : []),
           "同じことをくり返さず、前の発言の言葉じりや理屈をとらえて、テンポよく言い返してください。あげ足取り、開き直り、論点のすりかえ、負け惜しみなども、その人らしければ使えます。",
-          "最後は、言い負かす・引き分け・話がそれてうやむや・片方がすねる・少しだけ認めるなど、2人らしい形で終わらせてください。いつも仲直りにする必要はありません。",
+          helper
+            ? `最後の1つは、言い負かされそうになった人か、見ていた人が「@${helper.name} 」と書いて助けを呼ぶコメントにしてください（うしろに空白を入れます）。何を言ってほしいのかも書きます。${helper.name}のせりふは書かないでください。`
+            : "最後は、言い負かす・引き分け・話がそれてうやむや・片方がすねる・少しだけ認めるなど、2人らしい形で終わらせてください。いつも仲直りにする必要はありません。",
         ]),
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で、80文字以内で書いてください。本文に自分の名前の書き出しは不要です。",
     ...fightRules,
@@ -1130,7 +1214,46 @@ export const writeFight = async (
       createdAt: new Date().toISOString(),
       likes: [],
       replyTo: isWithHuman ? start.id : previous.id,
+      isFight: true,
     });
   }
   return added;
+};
+
+const maxCalledUsers = 2; // 1つのコメントに呼ばれて来る人数
+
+export type Call = { comment: StoredComment; users: User[] };
+
+// 住人がコメントで @ を使って呼んだのに、まだ来ていない人を探す
+// 前の版のコメントに今さら反応しないよう、since より後に書かれたものだけを見る
+export const findCalls = (
+  social: Social,
+  postId: string,
+  since: string,
+): Call[] => {
+  const comments = social.comments[postId] ?? [];
+  const isFighting = hasFight(social, postId);
+  return comments
+    .filter(
+      (c) =>
+        c.createdAt >= since && social.users.some((u) => u.id === c.userId),
+    )
+    .flatMap((comment) => {
+      const ids = findMentions(comment.text, social.users).map((m) => m.id);
+      const users = social.users.filter(
+        (u) =>
+          ids.includes(u.id) &&
+          u.id !== comment.userId &&
+          comesWhenCalled(u, isFighting) &&
+          !comments.some(
+            (c) =>
+              c.userId === u.id &&
+              (c.replyTo === comment.id ||
+                (!!comment.replyTo && c.replyTo === comment.replyTo)),
+          ),
+      );
+      return users.length > 0
+        ? [{ comment, users: users.slice(0, maxCalledUsers) }]
+        : [];
+    });
 };

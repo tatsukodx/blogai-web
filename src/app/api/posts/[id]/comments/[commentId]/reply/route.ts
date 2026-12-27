@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { addReplies, continueFight } from "@/lib/addComments";
+import { addReplies, continueTalk } from "@/lib/addComments";
 import { getViewerId } from "@/lib/auth";
 import { toComments } from "@/lib/social";
 import { aiErrorResponse } from "@/lib/apiError";
@@ -11,8 +11,9 @@ export const POST = async (_req: Request, { params }: Context) => {
   const { id, commentId } = await params;
   const viewerId = await getViewerId();
   try {
+    const since = new Date().toISOString();
     const social = await addReplies(id, commentId, viewerId);
-    after(() => continueFight(id)); // 険悪になったら、周りの人も反応する
+    after(() => continueTalk(id, since)); // 険悪になったら、周りの人も反応する
     return NextResponse.json(toComments(social, id, viewerId));
   } catch (e) {
     return aiErrorResponse(e, "返事の作成に失敗しました");

@@ -1,5 +1,6 @@
 import type { Message } from "@/app/_types/User";
 import { writeDm, isRelatedTo } from "@/lib/aiWriter";
+import { activeUsers } from "@/lib/appear";
 import { postImageFolder } from "@/lib/cleanImages";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { prisma } from "@/lib/prisma";
@@ -189,7 +190,7 @@ export const pickDmSender = (
     const last = lastOf(userId);
     return !!last?.isFirst && ageOf(last) < 24 * 60 * minute;
   };
-  const users = social.users.map((u) => u.id);
+  const users = activeUsers(social).map((u) => u.id);
   if (users.filter(isWaiting).length >= maxWaiting) return null;
 
   const candidates = users.filter((id) => {

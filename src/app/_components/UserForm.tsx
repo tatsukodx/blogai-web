@@ -6,8 +6,10 @@ import Avatar from "@/app/_components/Avatar";
 import { ErrorMessage } from "@/app/_components/Status";
 import { primaryButton, subButton, textInput } from "@/app/_components/styles";
 import {
+  appearances,
   userIcons,
   userLimits,
+  type Appearance,
   type GuestProfile,
   type UserInput,
   type UserRequest,
@@ -154,6 +156,31 @@ const UserForm: React.FC<Props> = (props) => {
           onChange={(e) => change({ topic: e.target.value })}
           className={textInput}
         />
+      </div>
+
+      <div>
+        <label htmlFor="user-appear" className="mb-1 block font-bold">
+          登場のしかた
+        </label>
+        <select
+          id="user-appear"
+          value={input.appear}
+          onChange={(e) => change({ appear: e.target.value as Appearance })}
+          className={textInput}
+        >
+          {Object.entries(appearances).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {input.appear !== "normal" && (
+          <p className="mt-1 text-sm text-mute">
+            自動の投稿・いいね・コメント・DMはしません。「今すぐ投稿してもらう」と、こちらから送ったDMには応えます。
+            {input.appear === "fight" &&
+              "住人どうしが言い合いになると、助っ人として呼ばれることがあります。"}
+          </p>
+        )}
       </div>
 
       <div>

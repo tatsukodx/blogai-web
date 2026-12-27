@@ -10,6 +10,7 @@ import UserBio from "@/app/_components/UserBio";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton } from "@/app/_components/styles";
 import type { Post } from "@/app/_types/Post";
+import { appearances } from "@/app/_types/User";
 import type {
   Author,
   GuestProfile,
@@ -95,6 +96,11 @@ const Page: React.FC = () => {
         {user.topic && (
           <p className="mt-1 text-sm break-words text-mute">
             好きなもの：{user.topic}
+          </p>
+        )}
+        {user.appear !== "normal" && (
+          <p className="mt-1 text-sm text-mute">
+            登場：{appearances[user.appear]}
           </p>
         )}
         {user.groups.length > 0 && (

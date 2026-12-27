@@ -40,10 +40,19 @@ export type Relation = {
   auto?: boolean; // 相手の設定から自動で付いた関係なら true
 };
 
+// 登場のしかた。normal 以外の人は、自分からは投稿もコメントもしない
+export const appearances = {
+  normal: "ふつう（自分から投稿やコメントをする）",
+  called: "@で呼ばれたときだけ現れる",
+  fight: "言い合いの中で@で呼ばれたときだけ現れる",
+} as const;
+export type Appearance = keyof typeof appearances;
+
 export type UserInput = {
   name: string;
   style: string; // 性格と口調
   topic: string; // 好きなもの (空でもよい)。何を書くかは本人が決める
+  appear: Appearance;
   groups: string[]; // 所属。同じ名前を付けた人どうしが仲間になる
   relations: Relation[];
   bio: string; // プロフィールに出す自己紹介。空なら本人 (AI) が書く
