@@ -12,6 +12,7 @@ import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage } from "@/app/_components/Status";
 import { subButton } from "@/app/_components/styles";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { activityEvent } from "@/app/_utils/useApi";
 
 // 開発モードでは useEffect が2回動くため、最初の依頼は使い回して1回にする
 const firstRequests = new Map<string, Promise<Comment[]>>();
@@ -63,6 +64,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const [isWriting, setIsWriting] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
+  const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って2回取り直す
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // 返信を書いている相手のコメント
   const [waitingCount, setWaitingCount] = useState(0); // 自分のコメントへの返事待ちの数
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
@@ -76,7 +78,10 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       firstRequests.set(url, request);
       try {
         const result = await request;
-        if (!ignore) setComments(result);
+        if (!ignore) {
+          setComments(result);
+          setUpdateCount((n) => n + 1);
+        }
       } catch (e) {
         if (!ignore) setError(toMessage(e));
       } finally {
@@ -89,6 +94,27 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       ignore = true;
     };
   }, [url, isOwner, isMine]);
+
+  // ほかの人のコメントや言い合いの続きを、開いたままでも出す
+  useEffect(() => {
+    let ignore = false;
+    const reload = async () => {
+      try {
+        const latest = await apiFetch<Comment[]>(url);
+        if (!ignore && latest.length > 0) setComments(latest);
+      } catch (e) {
+        console.warn(e);
+      }
+    };
+    const timers =
+      updateCount > 0 ? [8, 18].map((s) => setTimeout(reload, s * 1000)) : [];
+    window.addEventListener(activityEvent, reload);
+    return () => {
+      ignore = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener(activityEvent, reload);
+    };
+  }, [url, updateCount]);
 
   // 通知から来たときは、そのコメントまで動かして、しばらく枠を付ける
   const isLoaded = comments.length > 0;
@@ -111,6 +137,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
     setError(null);
     try {
       setComments(await apiFetch<Comment[]>(url, "POST"));
+      setUpdateCount((n) => n + 1);
     } catch (e) {
       setError(toMessage(e));
     } finally {
@@ -126,6 +153,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       setComments(
         await apiFetch<Comment[]>(`${myUrl}/${commentId}/reply`, "POST"),
       );
+      setUpdateCount((n) => n + 1);
     } catch (e) {
       setFailed({ id: commentId, message: toMessage(e) });
     } finally {

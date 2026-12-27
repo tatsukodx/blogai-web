@@ -66,6 +66,7 @@ export const makeImage = async (prompt: string): Promise<string | null> => {
     const data = await shrink(Buffer.from(result.image, "base64"));
     if (!(await postImageFolder.save(id, data))) return null;
     await countUp(counterId(), 24 * 60); // 失敗した分は数えない
+    console.log("画像の作成: できました");
     return `/api/images/${id}`;
   } catch (e) {
     console.warn("画像の作成:", e instanceof Error ? e.message : e);

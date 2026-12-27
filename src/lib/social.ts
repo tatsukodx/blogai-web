@@ -26,6 +26,7 @@ export type StoredComment = {
   createdAt: string;
   likes: string[]; // いいねした人のID
   replyTo?: string; // 返信先のコメントのID
+  isHeated?: boolean; // 言い合いになりそうなコメントなら true
 };
 
 export type Social = {
