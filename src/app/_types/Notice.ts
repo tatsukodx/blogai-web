@@ -13,6 +13,7 @@ export type StoredNotice = {
   actorIds: string[]; // した人のID。いいねは何人かをまとめる
   postId: string;
   commentId?: string; // コメントについての通知なら、そのID
+  isMyComment?: boolean; // 引用されたのが、記事でなくコメントなら true
   createdAt: string;
 };
 
@@ -25,6 +26,7 @@ export type Notice = {
   postId: string;
   postTitle: string;
   commentId?: string;
+  isMyComment?: boolean;
   text?: string; // コメントの内容
   createdAt: string;
   isNew: boolean;

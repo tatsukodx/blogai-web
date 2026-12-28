@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSpinner } from "@fortawesome/free-solid-svg-icons";
@@ -9,10 +10,12 @@ import { useConfirm } from "@/app/_components/ConfirmProvider";
 import CommentForm from "@/app/_components/CommentForm";
 import LikeButton from "@/app/_components/LikeButton";
 import MentionText from "@/app/_components/MentionText";
-import { useIsOwner } from "@/app/_components/SessionProvider";
+import ReplyTargets from "@/app/_components/ReplyTargets";
+import { useIsOwner, useSession } from "@/app/_components/SessionProvider";
 import { ErrorMessage } from "@/app/_components/Status";
 import { subButton } from "@/app/_components/styles";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { quoteQuery } from "@/app/_utils/quoteQuery";
 import { activityEvent } from "@/app/_utils/useApi";
 
 // 開発モードでは useEffect が2回動くため、最初の依頼は使い回して1回にする
@@ -39,16 +42,35 @@ const loadOrAsk = async (
 const checkInterval = 4000; // 4秒ごとに
 const maxChecks = 10; // 10回まで見に行く
 
+// 返信をさかのぼった、いちばん上のコメント
+const rootOf = (comments: Comment[], comment: Comment): Comment => {
+  const parent = comments.find((c) => c.id === comment.replyTo?.id);
+  return parent ? rootOf(comments, parent) : comment;
+};
+
 // 新しいコメントを上にし、返信は元のコメントのすぐ下に (古い順で) 並べる
-const toThreads = (comments: Comment[]): Comment[] => {
-  const rootOf = (comment: Comment): Comment => {
-    const parent = comments.find((c) => c.id === comment.replyTo?.id);
-    return parent ? rootOf(parent) : comment;
-  };
-  return comments
+const toThreads = (comments: Comment[]): Comment[] =>
+  comments
     .filter((c) => !c.replyTo)
     .reverse()
-    .flatMap((root) => comments.filter((c) => rootOf(c).id === root.id));
+    .flatMap((root) =>
+      comments.filter((c) => rootOf(comments, c).id === root.id),
+    );
+
+// 一緒に返信できる人たち。同じ会話にいる、ほかの人の最新のコメント
+const othersInTalk = (
+  comments: Comment[],
+  comment: Comment,
+  myId: string,
+): Comment[] => {
+  const rootId = rootOf(comments, comment).id;
+  const latest = new Map<string, Comment>();
+  for (const c of comments) {
+    const isOther = c.author.id !== myId && c.author.id !== comment.author.id;
+    if (isOther && rootOf(comments, c).id === rootId)
+      latest.set(c.author.id, c);
+  }
+  return [...latest.values()];
 };
 
 const smallButton =
@@ -67,6 +89,9 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
   const confirm = useConfirm();
   const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って何回か取り直す
+  const session = useSession();
+  const myId = isOwner ? "owner" : `guest:${session?.id}`; // 自分のコメントの author.id
+  const [alsoIds, setAlsoIds] = useState<string[]>([]); // 一緒に返信する人のコメント
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // 返信を書いている相手のコメント
   const [waitingCount, setWaitingCount] = useState(0); // 自分のコメントへの返事待ちの数
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
@@ -124,7 +149,8 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const isLoaded = comments.length > 0;
   useEffect(() => {
     if (!isLoaded) return;
-    const id = window.location.hash.replace("#comment-", "");
+    // 一度開いたページへ戻ると、# の部分が2つ重なることがあるので、1つ目だけを見る
+    const id = /#comment-([^#]+)/.exec(window.location.hash)?.[1];
     const element = id && document.getElementById(`comment-${id}`);
     if (!element) return;
     element.scrollIntoView({ block: "center" });
@@ -165,11 +191,12 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
     }
   };
 
-  const send = async (text: string, replyTo?: string) => {
+  const send = async (text: string, targets: string[] = []) => {
+    const [replyTo, ...alsoTo] = targets;
     const saved = await apiFetch<{ id: string; comments: Comment[] }>(
       myUrl,
       "POST",
-      { text, replyTo },
+      { text, replyTo, alsoTo },
     );
     setComments(saved.comments);
     setReplyingTo(null);
@@ -185,6 +212,31 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
     } catch (e) {
       setError(toMessage(e));
     }
+  };
+
+  const replyForm = (comment: Comment) => {
+    const others = othersInTalk(comments, comment, myId);
+    const isMe = comment.author.id === myId;
+    // 自分のコメントから返信するときは、選んだ人だけに返す
+    const targets =
+      isMe && alsoIds.length > 0 ? alsoIds : [comment.id, ...alsoIds];
+    return (
+      <CommentForm
+        label={isMe ? "続きを書く" : `${comment.author.name}に返信`}
+        autoFocus
+        onSubmit={(text) => send(text, targets)}
+        onCancel={() => setReplyingTo(null)}
+      >
+        {others.length > 0 && (
+          <ReplyTargets
+            main={isMe ? undefined : comment}
+            others={others}
+            chosenIds={alsoIds}
+            onChange={setAlsoIds}
+          />
+        )}
+      </CommentForm>
+    );
   };
 
   return (
@@ -206,13 +258,13 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
             <div className="ml-12.5">
               {comment.replyTo && (
                 <p className="text-sm text-mute">
-                  {comment.replyTo.name}への返信
+                  {comment.toNames.join("、")}への返信
                 </p>
               )}
               <p className="leading-relaxed break-words whitespace-pre-wrap">
                 <MentionText text={comment.text} mentions={comment.mentions} />
               </p>
-              <div className="mt-1 -ml-2.5 flex items-center gap-1">
+              <div className="mt-1 -ml-2.5 flex flex-wrap items-center gap-x-0.5">
                 <LikeButton
                   url={`${url}/${comment.id}/like`}
                   liked={comment.liked}
@@ -228,13 +280,28 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
                 <button
                   type="button"
                   aria-expanded={replyingTo === comment.id}
-                  onClick={() =>
-                    setReplyingTo(replyingTo === comment.id ? null : comment.id)
-                  }
+                  onClick={() => {
+                    setReplyingTo(
+                      replyingTo === comment.id ? null : comment.id,
+                    );
+                    setAlsoIds([]);
+                  }}
                   className={smallButton}
                 >
                   返信
                 </button>
+                <Link
+                  href={`/admin/posts/new?${quoteQuery(postId, comment.id)}`}
+                  className={smallButton}
+                >
+                  引用
+                </Link>
+                <Link
+                  href={`/dm?${quoteQuery(postId, comment.id)}`}
+                  className={smallButton}
+                >
+                  DM
+                </Link>
                 {comment.canDelete && (
                   <button
                     type="button"
@@ -245,14 +312,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
                   </button>
                 )}
               </div>
-              {replyingTo === comment.id && (
-                <CommentForm
-                  label={`${comment.author.name}に返信`}
-                  autoFocus
-                  onSubmit={(text) => send(text, comment.id)}
-                  onCancel={() => setReplyingTo(null)}
-                />
-              )}
+              {replyingTo === comment.id && replyForm(comment)}
             </div>
           </li>
         ))}

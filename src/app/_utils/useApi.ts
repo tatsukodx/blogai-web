@@ -6,12 +6,13 @@ import { apiFetch, toMessage } from "./apiClient";
 export const activityEvent = "blog-activity";
 
 // 画面を開いたときに API からデータを取ってくるカスタムフック
-// data が null の間は「読み込み中」。live を true にすると、合図のたびに取り直す
-export const useApi = <T>(url: string, live = false) => {
+// data が null の間は「読み込み中」。url が null なら何もしない。live を true にすると、合図のたびに取り直す
+export const useApi = <T>(url: string | null, live = false) => {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (url === null) return;
     let ignore = false; // 途中で別のページに移動したら結果を捨てる
     const load = async (isFirst: boolean) => {
       try {

@@ -36,7 +36,9 @@ export const GET = async (req: Request) => {
             actorCount: 1,
             postId: "",
             postTitle: "",
-            text: last.text || "画像が届きました",
+            text:
+              last.text ||
+              (last.image ? "画像が届きました" : "引用が届きました"),
             createdAt: last.createdAt,
             isNew: last.createdAt > readAt,
           },
@@ -71,6 +73,7 @@ export const GET = async (req: Request) => {
           postId: n.postId,
           postTitle: post.title,
           commentId: n.commentId,
+          isMyComment: n.isMyComment,
           text: comment?.text,
           createdAt: n.createdAt,
           isNew: n.createdAt > readAt,

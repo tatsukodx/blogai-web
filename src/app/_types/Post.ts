@@ -1,12 +1,14 @@
 import type { Category } from "./Category";
 import type { Author, Mention } from "./User";
 
-// 引用された記事の、枠に出す分だけの情報
+// 引用された記事 (かコメント) の、枠に出す分だけの情報
 export type Quote = {
   id: string;
   title: string;
   excerpt: string;
   author: Author;
+  // コメントの引用のときだけ入る。元のコメントが消されていたら null
+  comment?: { id: string; text: string; author: Author } | null;
 };
 
 export type Post = {
@@ -16,7 +18,7 @@ export type Post = {
   createdAt: string;
   categories: Category[];
   excerpt: string; // 本文の書き出し
-  quote: Quote | null; // 引用している記事
+  quote: Quote | null; // 引用している記事かコメント
   coverImageURL: string;
   isCoverMade: boolean; // カバー画像がAIの作ったものか
   author: Author;

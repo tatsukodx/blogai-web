@@ -28,12 +28,16 @@ const looks: Record<NoticeKind, { icon: IconDefinition; color: string }> = {
   like: { icon: faHeart, color: "bg-pink-400" },
 };
 
-const messageOf = ({ kind, commentId }: Notice) => {
+const messageOf = ({ kind, commentId, isMyComment }: Notice) => {
   if (kind === "mention") return "があなたを呼びました";
   if (kind === "reply") return "があなたに返信しました";
   if (kind === "comment") return "があなたの記事にコメントしました";
   if (kind === "dm") return "からDMが届きました";
-  if (kind === "quote") return "があなたの記事を引用しました";
+  if (kind === "quote") {
+    return isMyComment
+      ? "があなたのコメントを引用しました"
+      : "があなたの記事を引用しました";
+  }
   return commentId
     ? "があなたのコメントにいいねしました"
     : "があなたの記事にいいねしました";

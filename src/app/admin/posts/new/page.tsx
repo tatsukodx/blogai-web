@@ -4,8 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import PostForm from "@/app/_components/PostForm";
 import QuoteCard from "@/app/_components/QuoteCard";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
-import type { Post } from "@/app/_types/Post";
+import type { Quote } from "@/app/_types/Post";
 import { apiFetch } from "@/app/_utils/apiClient";
+import { quoteApi } from "@/app/_utils/quoteQuery";
 import { useApi } from "@/app/_utils/useApi";
 import type { PostInput } from "@/lib/validators";
 
@@ -15,22 +16,26 @@ const emptyPost: PostInput = {
   coverImageURL: "",
 };
 
-// 引用する記事を、フォームの上に見せる
-const QuotePreview: React.FC<{ id: string }> = ({ id }) => {
-  const { data: post, error } = useApi<Post>(`/api/posts/${id}`);
+// 引用するものを、フォームの上に見せる
+const QuotePreview: React.FC<{ url: string }> = ({ url }) => {
+  const { data: quote, error } = useApi<Quote>(url);
   if (error) return <ErrorMessage message={error} />;
-  if (!post) return <Loading />;
-  return <QuoteCard quote={post} />;
+  if (!quote) return <Loading />;
+  return <QuoteCard quote={quote} />;
 };
 
 const NewPost: React.FC = () => {
   const router = useRouter();
-  const quoteId = useSearchParams().get("quote");
+  const params = useSearchParams();
+  const quoteUrl = quoteApi(params);
 
   const createPost = async (input: PostInput) => {
     const post = await apiFetch<{ id: string }>("/api/admin/posts", "POST", {
       ...input,
-      ...(quoteId && { quoteId }),
+      ...(quoteUrl && {
+        quoteId: params.get("quote"),
+        quoteCommentId: params.get("comment"),
+      }),
     });
     router.push(`/posts/${post.id}`); // 作った記事のページへ移動
   };
@@ -38,11 +43,11 @@ const NewPost: React.FC = () => {
   return (
     <main>
       <h1 className="mb-4 text-2xl font-bold">
-        {quoteId ? "引用して書く" : "投稿記事の新規作成"}
+        {quoteUrl ? "引用して書く" : "投稿記事の新規作成"}
       </h1>
-      {quoteId && (
+      {quoteUrl && (
         <div className="mb-5">
-          <QuotePreview id={quoteId} />
+          <QuotePreview url={quoteUrl} />
         </div>
       )}
       <PostForm

@@ -15,7 +15,14 @@ import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
-import { readSocial, toAuthor, updateSocial, type Social } from "@/lib/social";
+import { findComment, quoteOf, talkLines } from "@/lib/quotes";
+import {
+  commenterName,
+  readSocial,
+  toAuthor,
+  updateSocial,
+  type Social,
+} from "@/lib/social";
 import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
 
@@ -36,16 +43,24 @@ const findPost = async (postId: string) => {
   if (!post) throw new GeminiError("投稿記事が見つかりませんでした", 404);
   // ほかの記事を引用していれば、その内容もコメントする人に伝える
   const social = await readSocial();
-  const quotedId = social.quotes[postId];
-  const quoted = quotedId
-    ? await prisma.post.findUnique({ where: { id: quotedId }, select })
+  const ref = quoteOf(social, postId);
+  const quoted = ref
+    ? await prisma.post.findUnique({ where: { id: ref.postId }, select })
     : null;
+  const comment = ref && findComment(social, ref);
   return {
     ...post,
     ...(quoted && {
       quoted: {
         ...quoted,
         authorName: toAuthor(social, social.authors[quoted.id]).name,
+        ...(comment && {
+          talk: {
+            name: commenterName(social, comment),
+            text: comment.text,
+            lines: talkLines(social, quoted.id, comment.id),
+          },
+        }),
       },
     }),
   };

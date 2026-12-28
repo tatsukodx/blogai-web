@@ -9,9 +9,11 @@ import {
   isUnread,
   newMessage,
   receiveDm,
+  toMessageViews,
 } from "@/lib/dm";
 import { ensureGuest } from "@/lib/guests";
 import { isUploadedImage } from "@/lib/postImages";
+import { checkQuote } from "@/lib/quotes";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +34,7 @@ export const GET = async (_req: Request, { params }: Context) => {
     const chat = getChat(social, viewerId, id);
     return NextResponse.json({
       user: toAuthor(social, id),
-      messages: chat.messages,
+      messages: await toMessageViews(chat.messages, social),
       isUnread: isUnread(chat),
     });
   } catch (e) {
@@ -41,13 +43,15 @@ export const GET = async (_req: Request, { params }: Context) => {
   }
 };
 
-// [POST] /api/dm/[id] メッセージ (文字か画像) を送って、返事をもらう
+// [POST] /api/dm/[id] メッセージ (文字・画像・引用) を送って、返事をもらう
 // 何も付けずに送ると、返事だけをもう一度頼む (前に失敗したとき用)
 export const POST = async (req: Request, { params }: Context) => {
   const { id } = await params;
   const body = (await readJson(req)) as {
     text?: unknown;
     image?: unknown;
+    quoteId?: unknown;
+    quoteCommentId?: unknown;
   } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const image = typeof body?.image === "string" ? body.image : undefined;
@@ -67,12 +71,26 @@ export const POST = async (req: Request, { params }: Context) => {
   const viewerId = viewerIdOf(session);
   try {
     await ensureGuest(session);
+    const hasQuote = body?.quoteId !== undefined;
+    const quote = hasQuote
+      ? await checkQuote(await readSocial(), body.quoteId, body.quoteCommentId)
+      : null;
+    if (hasQuote && !quote) {
+      return errorResponse("引用するものが見つかりません", 404);
+    }
     // 返事に失敗しても消えないよう、自分のメッセージを先に保存する
     const history = await addMessages(
       viewerId,
       id,
-      text || image
-        ? [newMessage({ isMine: true, text, ...(image && { image }) })]
+      text || image || quote
+        ? [
+            newMessage({
+              isMine: true,
+              text,
+              ...(image && { image }),
+              ...(quote && { quote }),
+            }),
+          ]
         : [],
     );
     if (!history) return errorResponse("ユーザーが見つかりませんでした", 404);
@@ -80,7 +98,9 @@ export const POST = async (req: Request, { params }: Context) => {
       return errorResponse("返事を待っているメッセージがありません", 400);
     }
     const messages = await receiveDm(viewerId, id, false);
-    return NextResponse.json({ messages: messages ?? [] });
+    return NextResponse.json({
+      messages: await toMessageViews(messages ?? [], await readSocial()),
+    });
   } catch (e) {
     return aiErrorResponse(e, "返事の作成に失敗しました");
   }

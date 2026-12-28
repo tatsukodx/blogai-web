@@ -1,9 +1,15 @@
-import type { Message } from "@/app/_types/User";
-import { writeDm, isRelatedTo } from "@/lib/aiWriter";
+import type { Message, MessageView } from "@/app/_types/User";
+import {
+  describeQuotes,
+  isRelatedTo,
+  pickQuoteCandidates,
+  writeDm,
+} from "@/lib/aiWriter";
 import { activeUsers } from "@/lib/appear";
 import { postImageFolder } from "@/lib/cleanImages";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { prisma } from "@/lib/prisma";
+import { loadQuotes } from "@/lib/quotes";
 import { shuffle } from "@/lib/shuffle";
 import { updateSocial, readSocial, type Chat, type Social } from "@/lib/social";
 
@@ -11,6 +17,8 @@ import { updateSocial, readSocial, type Chat, type Social } from "@/lib/social";
 
 const maxSaved = 200; // 1人のユーザーにつき残しておくメッセージの数
 const maxImagesToRead = 3; // 1回の返事で見てもらう画像の数
+const firstQuoteRate = 0.6; // 向こうから話しかけるとき、記事やコメントを引用する割合
+const replyQuoteRate = 0.4; // 返事のとき、引用できるものをAIに見せる割合
 const imagesPerDay = 10; // 1人がDMで1日に受け取れる、AIが作った画像の数
 
 export const newMessage = (
@@ -35,6 +43,21 @@ export const isUnread = ({ messages, readAt }: Chat) => {
 
 const imagesOf = (messages: Message[]) =>
   messages.flatMap((m) => m.image ?? []);
+
+// 画面に出す形にする。引用の中身を入れる
+export const toMessageViews = async (
+  messages: Message[],
+  social: Social,
+): Promise<MessageView[]> => {
+  const toQuote = await loadQuotes(
+    messages.flatMap((m) => m.quote ?? []),
+    social,
+  );
+  return messages.map(({ quote, ...message }) => ({
+    ...message,
+    ...(quote && { quote: toQuote(quote) }),
+  }));
+};
 
 // もう使っていない画像を消す
 export const removeDmImages = async (urls: string[]) => {
@@ -116,6 +139,16 @@ export const receiveDm = async (
     )
   ).flat();
 
+  // 今回の分は中身までくわしく、前の分は題名だけを伝える
+  const unanswered = history.slice(lastReply + 1).map((m) => m.id);
+  const recent = history.slice(-20);
+  const quoteNotes = await describeQuotes(recent, unanswered, social);
+  // つらい話の途中などで割り込まないよう、返事のときは毎回は候補を渡さない
+  const canQuote = isFirst || Math.random() < replyQuoteRate;
+  const candidates = canQuote
+    ? await pickQuoteCandidates(user, social, history)
+    : [];
+
   const quota = { key: `dm:${viewerId}`, limit: imagesPerDay };
   const reply = await writeDm({
     user,
@@ -125,6 +158,9 @@ export const receiveDm = async (
     isFirst,
     images,
     canSendImage: await canMakeImage(quota),
+    quoteNotes,
+    candidates,
+    mustQuote: isFirst && Math.random() < firstQuoteRate,
   });
   const picture = reply.imagePrompt
     ? await makeImage(reply.imagePrompt, quota)
@@ -143,7 +179,14 @@ export const receiveDm = async (
   }
   const sign = isFirst ? { isFirst } : {};
   return addMessages(viewerId, userId, [
-    ...reply.texts.map((text) => newMessage({ isMine: false, text, ...sign })),
+    ...reply.texts.map((text, i) =>
+      newMessage({
+        isMine: false,
+        text,
+        ...(i === 0 && reply.quote && { quote: reply.quote }), // 最初の吹き出しに付ける
+        ...sign,
+      }),
+    ),
     ...(picture
       ? [
           newMessage({

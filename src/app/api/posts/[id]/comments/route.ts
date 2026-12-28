@@ -7,6 +7,7 @@ import { ensureGuest } from "@/lib/guests";
 import { prisma } from "@/lib/prisma";
 import { toComments, updateSocial } from "@/lib/social";
 
+const maxAlsoTo = 8; // まとめて返信できる人数 (1人目を除く)
 const friendDailyComments = 30; // 友達1人が1日に書けるコメントの数
 
 type Context = { params: Promise<{ id: string }> };
@@ -17,9 +18,14 @@ export const POST = async (req: Request, { params }: Context) => {
   const body = (await readJson(req)) as {
     text?: unknown;
     replyTo?: unknown;
+    alsoTo?: unknown;
   } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const replyTo = typeof body?.replyTo === "string" ? body.replyTo : undefined;
+  // 何人かにまとめて返信するときの、2人目から
+  const alsoTo = (Array.isArray(body?.alsoTo) ? body.alsoTo : [])
+    .filter((v): v is string => typeof v === "string" && v !== replyTo)
+    .slice(0, maxAlsoTo);
   if (!text || text.length > userLimits.comment) {
     return errorResponse(
       `コメントは1文字以上${userLimits.comment}文字以内で入力してください。`,
@@ -49,6 +55,9 @@ export const POST = async (req: Request, { params }: Context) => {
     const comments = await updateSocial((social) => {
       const list = social.comments[id] ?? [];
       if (replyTo && !list.some((c) => c.id === replyTo)) return null;
+      const others = replyTo
+        ? [...new Set(alsoTo)].filter((v) => list.some((c) => c.id === v))
+        : [];
       social.comments[id] = [
         ...list,
         {
@@ -60,6 +69,7 @@ export const POST = async (req: Request, { params }: Context) => {
           createdAt: new Date().toISOString(),
           likes: [],
           ...(replyTo && { replyTo }),
+          ...(others.length > 0 && { alsoTo: others }),
         },
       ];
       return toComments(social, id, viewerId);

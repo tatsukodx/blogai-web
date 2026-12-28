@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { errorResponse } from "@/lib/apiError";
+import { checkQuote, loadQuotes } from "@/lib/quotes";
+import { readSocial } from "@/lib/social";
+
+export const dynamic = "force-dynamic";
+
+// [GET] /api/quotes?quote=記事のID&comment=コメントのID 引用の枠に出す中身
+export const GET = async (req: Request) => {
+  const params = new URL(req.url).searchParams;
+  try {
+    const social = await readSocial();
+    const ref = await checkQuote(
+      social,
+      params.get("quote"),
+      params.get("comment"),
+    );
+    const quote = ref && (await loadQuotes([ref], social))(ref);
+    return quote
+      ? NextResponse.json(quote)
+      : errorResponse("引用するものが見つかりませんでした", 404);
+  } catch (e) {
+    console.error(e);
+    return errorResponse("引用の取得に失敗しました", 500);
+  }
+};

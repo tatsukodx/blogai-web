@@ -11,11 +11,12 @@ type Props = {
   autoFocus?: boolean;
   onSubmit: (text: string) => Promise<void>;
   onCancel?: () => void;
+  children?: React.ReactNode; // 入力欄の上に出すもの
 };
 
 // 自分のコメントや返信を書く欄
 const CommentForm: React.FC<Props> = (props) => {
-  const { label, autoFocus, onSubmit, onCancel } = props;
+  const { label, autoFocus, onSubmit, onCancel, children } = props;
   const [text, setText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,7 @@ const CommentForm: React.FC<Props> = (props) => {
 
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-2">
+      {children}
       <MentionTextarea
         aria-label={label}
         placeholder={`${label}（@で呼びかけ）`}

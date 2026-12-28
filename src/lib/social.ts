@@ -26,6 +26,7 @@ export type StoredComment = {
   createdAt: string;
   likes: string[]; // いいねした人のID
   replyTo?: string; // 返信先のコメントのID
+  alsoTo?: string[]; // 何人かにまとめて返信したときの、2人目からのコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
   isFight?: boolean; // 言い合いの続きとして書かれたコメントなら true
 };
@@ -53,6 +54,7 @@ export type Social = {
   recentTopics: string[]; // これまでの記事の題材 (消しゴムなど)。新しい順
   topicStock: string[]; // まだ使っていない題材
   quotes: Record<string, string>; // 記事ID → 引用している記事のID
+  quotedComments: Record<string, string>; // 記事ID → 引用しているコメントのID
   autoPost: boolean;
   nextPostAt: number; // 次に自動投稿をする時刻
   madeImages: string[]; // AIが作った画像のURL
@@ -85,6 +87,7 @@ const initialSocial = (): Social => ({
   recentTopics: [],
   topicStock: [...firstWords],
   quotes: {},
+  quotedComments: {},
   autoPost: true,
   nextPostAt: 0,
   madeImages: [],
@@ -270,6 +273,10 @@ export const commenterName = (social: Social, comment: StoredComment) =>
 export const canDelete = (comment: StoredComment, viewerId: string) =>
   viewerId === "me" || comment.userId === viewerId;
 
+// comment が、id のコメントに返信しているか
+export const isReplyTo = (comment: StoredComment, id: string) =>
+  comment.replyTo === id || !!comment.alsoTo?.includes(id);
+
 // viewerId は見ている人のID (管理人なら "me")
 export const toComments = (
   social: Social,
@@ -279,6 +286,9 @@ export const toComments = (
   const list = social.comments[postId] ?? [];
   return list.map((c) => {
     const parent = list.find((p) => p.id === c.replyTo);
+    const targets = [c.replyTo, ...(c.alsoTo ?? [])].flatMap(
+      (id) => list.find((p) => p.id === id) ?? [],
+    );
     return {
       id: c.id,
       text: c.text,
@@ -291,6 +301,7 @@ export const toComments = (
       replyTo: parent
         ? { id: parent.id, name: commenterName(social, parent) }
         : null,
+      toNames: [...new Set(targets.map((t) => commenterName(social, t)))],
     };
   });
 };
@@ -335,6 +346,7 @@ export const removePostData = (postId: string) =>
     delete social.likes[postId];
     delete social.comments[postId];
     delete social.quotes[postId];
+    delete social.quotedComments[postId];
     for (const viewerId of Object.keys(social.notices)) {
       social.notices[viewerId] = social.notices[viewerId].filter(
         (n) => n.postId !== postId,

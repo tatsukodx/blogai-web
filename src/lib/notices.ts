@@ -1,7 +1,8 @@
 import type { StoredNotice } from "@/app/_types/Notice";
 import { findMentions } from "@/lib/mentions";
 import { activeUsers } from "@/lib/appear";
-import type { Social, StoredComment } from "@/lib/social";
+import { quotedPersonId, quoteOf } from "@/lib/quotes";
+import { isReplyTo, type Social, type StoredComment } from "@/lib/social";
 
 // 通知を受け取るのは人間 (管理人と友達) だけ。AIユーザーには送らない
 // 見ている人のID (viewerId) は、管理人なら "me"、友達なら "guest:ID"
@@ -68,11 +69,11 @@ export const addNotices = (before: Social, after: Social) => {
       const target = { postId, commentId: comment.id };
       if (!oldLikes) {
         const mentioned = findMentions(comment.text, humansOf(after));
-        const parent = comments.find((c) => c.id === comment.replyTo);
+        const parents = comments.filter((c) => isReplyTo(comment, c.id));
         // 1人に1つだけ。呼ばれた > 返信された > 記事に付いた の順
         const receivers = new Map<string, "mention" | "reply" | "comment">([
           [authorId, "comment"],
-          ...(parent ? [[parent.userId, "reply"] as const] : []),
+          ...parents.map((c) => [c.userId, "reply"] as const),
           ...mentioned.map((m) => [m.id, "mention"] as const),
         ]);
         for (const [receiverId, kind] of receivers) {
@@ -113,11 +114,16 @@ export const addPostMentions = (
 
 // 記事を引用された人に知らせる。押すと、引用した側の記事が開く
 export const addQuoteNotice = (social: Social, postId: string) => {
-  const quotedId = social.quotes[postId];
-  if (!quotedId) return;
-  const receiverId = social.authors[quotedId] ?? "owner";
+  const ref = quoteOf(social, postId);
+  const receiverId = ref && quotedPersonId(social, ref);
+  if (!receiverId) return;
   const actorId = social.authors[postId] ?? "owner";
-  add(social, receiverId, { kind: "quote", postId }, actorId);
+  add(
+    social,
+    receiverId,
+    { kind: "quote", postId, ...(ref.commentId && { isMyComment: true }) },
+    actorId,
+  );
 };
 
 // ---- いいねの数をそろえる ----
@@ -163,8 +169,9 @@ export const topUpLikes = (social: Social) => {
     );
     const replies = new Map<string, StoredComment[]>();
     for (const c of comments) {
-      if (!c.replyTo) continue;
-      replies.set(c.replyTo, [...(replies.get(c.replyTo) ?? []), c]);
+      for (const id of [c.replyTo, ...(c.alsoTo ?? [])]) {
+        if (id) replies.set(id, [...(replies.get(id) ?? []), c]);
+      }
     }
     for (const comment of comments) {
       const repliers = (replies.get(comment.id) ?? []).map((c) => c.userId);

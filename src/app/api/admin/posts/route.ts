@@ -6,14 +6,18 @@ import { denyIfTooMany, getSession, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { ensureGuest } from "@/lib/guests";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
-import { updateSocial } from "@/lib/social";
+import { checkQuote } from "@/lib/quotes";
+import { readSocial, updateSocial } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
 // [POST] /api/admin/posts 投稿記事の新規作成
 export const POST = async (req: Request) => {
   const body = await readJson(req);
   const input = parsePostInput(body);
-  const quoteId = (body as { quoteId?: unknown } | null)?.quoteId;
+  const { quoteId, quoteCommentId } = (body ?? {}) as {
+    quoteId?: unknown;
+    quoteCommentId?: unknown;
+  };
   if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
   const message = Object.values(validatePost(input))[0];
   if (message) return errorResponse(message, 400);
@@ -24,11 +28,12 @@ export const POST = async (req: Request) => {
   if (!session) return errorResponse("ログインし直してください", 401);
 
   try {
-    if (quoteId !== undefined) {
-      const quoted =
-        typeof quoteId === "string" &&
-        (await prisma.post.count({ where: { id: quoteId } })) > 0;
-      if (!quoted) return errorResponse("引用する記事が見つかりません", 404);
+    const quote =
+      quoteId === undefined
+        ? null
+        : await checkQuote(await readSocial(), quoteId, quoteCommentId);
+    if (quoteId !== undefined && !quote) {
+      return errorResponse("引用するものが見つかりません", 404);
     }
     const links = await linksFromContent(input.content);
     const post = await prisma.post.create({
@@ -45,8 +50,11 @@ export const POST = async (req: Request) => {
       await ensureGuest(session);
       await updateSocial((social) => {
         if (!isOwner) social.authors[post.id] = viewerId;
-        if (typeof quoteId === "string") {
-          social.quotes[post.id] = quoteId;
+        if (quote) {
+          social.quotes[post.id] = quote.postId;
+          if (quote.commentId) {
+            social.quotedComments[post.id] = quote.commentId;
+          }
           addQuoteNotice(social, post.id);
         }
         addPostMentions(social, post.id, input.content);

@@ -12,6 +12,7 @@ import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
 import QuoteCard from "@/app/_components/QuoteCard";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
+import { quoteQuery } from "@/app/_utils/quoteQuery";
 import { useApi } from "@/app/_utils/useApi";
 
 const Page: React.FC = () => {
@@ -73,8 +74,14 @@ const Page: React.FC = () => {
             </span>
           )}
           <Link
-            href={`/admin/posts/new?quote=${post.id}`}
+            href={`/dm?${quoteQuery(post.id)}`}
             className="ml-auto rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+          >
+            DM
+          </Link>
+          <Link
+            href={`/admin/posts/new?${quoteQuery(post.id)}`}
+            className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
           >
             引用
           </Link>

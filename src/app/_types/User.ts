@@ -1,3 +1,4 @@
+import type { Quote } from "./Post";
 // ブログに記事やコメントを書く「AIユーザー」
 export const userIcons = [
   "seedling",
@@ -100,7 +101,11 @@ export type Comment = {
   liked: boolean;
   canDelete: boolean; // 見ている人が消せるか
   replyTo: { id: string; name: string } | null; // どのコメントへの返信か
+  toNames: string[]; // 返信先の人の名前 (何人かにまとめて返信できる)
 };
+
+// 引用するもの。commentId があればコメント、なければ記事
+export type QuoteRef = { postId: string; commentId?: string };
 
 // DM の1つの吹き出し
 export type Message = {
@@ -109,11 +114,15 @@ export type Message = {
   text: string; // 画像だけなら空
   image?: string; // 画像のURL
   note?: string; // 画像の内容のメモ (AIがあとで思い出すため)
+  quote?: QuoteRef; // 引用した記事やコメント
   isFirst?: boolean; // 向こうから話しかけてきたものなら true
   createdAt: string;
 };
 
 // DM の一覧の1行
+// 画面に出すときの形。quote は中身入りで、元の記事が消されていたら null
+export type MessageView = Omit<Message, "quote"> & { quote?: Quote | null };
+
 export type Conversation = {
   user: Author;
   last: Message | null;

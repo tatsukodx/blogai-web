@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "cn";
 import dayjs from "dayjs";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -14,16 +14,19 @@ import {
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import Avatar from "@/app/_components/Avatar";
 import ImageButton from "@/app/_components/ImageButton";
+import QuoteCard from "@/app/_components/QuoteCard";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton, textInput } from "@/app/_components/styles";
-import { userLimits, type Author, type Message } from "@/app/_types/User";
+import type { Quote } from "@/app/_types/Post";
+import { userLimits, type Author, type MessageView } from "@/app/_types/User";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
+import { quoteApi } from "@/app/_utils/quoteQuery";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
-type Dm = { user: Author; messages: Message[]; isUnread: boolean };
+type Dm = { user: Author; messages: MessageView[]; isUnread: boolean };
 
 // 画像の吹き出し。押すと大きく見られる
-const DmImage: React.FC<{ message: Message }> = ({ message }) => (
+const DmImage: React.FC<{ message: MessageView }> = ({ message }) => (
   <a
     href={message.image}
     target="_blank"
@@ -45,8 +48,14 @@ const DmImage: React.FC<{ message: Message }> = ({ message }) => (
 );
 
 // 1人のユーザーとのDM
-const Page: React.FC = () => {
+const Chat: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  // 記事やコメントの「DM」から来たときは、それを引用して送る
+  const params = useSearchParams();
+  const quoteUrl = quoteApi(params);
+  const { data: loadedQuote, error: quoteError } = useApi<Quote>(quoteUrl);
+  const quote = quoteUrl ? loadedQuote : null;
   const url = `/api/dm/${id}`;
   const { data: dm, setData, error } = useApi<Dm>(url, true);
   const [text, setText] = useState("");
@@ -78,17 +87,24 @@ const Page: React.FC = () => {
   if (!dm) return <Loading />;
   const { user, messages } = dm;
 
-  // 文字も画像も無ければ、返事だけをもう一度頼む
-  const send = async (newText: string, newImage: string | null) => {
+  const clearQuote = () => router.replace(`/dm/${id}`, { scroll: false });
+
+  // 文字も画像も引用も無ければ、返事だけをもう一度頼む
+  const send = async (
+    newText: string,
+    newImage: string | null,
+    newQuote: Quote | null,
+  ) => {
     setIsWaiting(true);
     setSendError(null);
-    if (newText || newImage) {
+    if (newText || newImage || newQuote) {
       // 返事を待たずに、自分の吹き出しを先に出す
-      const mine: Message = {
+      const mine: MessageView = {
         id: crypto.randomUUID(),
         isMine: true,
         text: newText,
         ...(newImage && { image: newImage }),
+        ...(newQuote && { quote: newQuote }),
         createdAt: new Date().toISOString(),
       };
       setData((prev) =>
@@ -96,11 +112,16 @@ const Page: React.FC = () => {
       );
       setText("");
       setImage(null);
+      if (newQuote) clearQuote();
     }
     try {
-      const result = await apiFetch<{ messages: Message[] }>(url, "POST", {
+      const result = await apiFetch<{ messages: MessageView[] }>(url, "POST", {
         text: newText,
         ...(newImage && { image: newImage }),
+        ...(newQuote && {
+          quoteId: newQuote.id,
+          quoteCommentId: newQuote.comment?.id,
+        }),
       });
       setData(
         (prev) =>
@@ -114,7 +135,9 @@ const Page: React.FC = () => {
   };
 
   const submit = () => {
-    if ((text.trim() || image) && !isWaiting) send(text.trim(), image);
+    if ((text.trim() || image || quote) && !isWaiting) {
+      send(text.trim(), image, quote);
+    }
   };
 
   const clear = async () => {
@@ -171,6 +194,20 @@ const Page: React.FC = () => {
                 message.isMine && "flex-row-reverse",
               )}
             >
+              {message.quote !== undefined && (
+                <div className="w-80 max-w-[85%] basis-auto">
+                  {message.quote ? (
+                    <QuoteCard quote={message.quote} />
+                  ) : (
+                    <p className="rounded-xl border border-line px-3 py-2 text-sm text-mute">
+                      引用した記事は削除されました
+                    </p>
+                  )}
+                </div>
+              )}
+              {message.quote !== undefined && message.text && (
+                <span className="basis-full" />
+              )}
               {message.image && <DmImage message={message} />}
               {message.text && (
                 <p
@@ -202,7 +239,7 @@ const Page: React.FC = () => {
         {isUnanswered && (
           <button
             type="button"
-            onClick={() => send("", null)}
+            onClick={() => send("", null, null)}
             className={cn(subButton, "self-start")}
           >
             もう一度、返事をもらう
@@ -217,6 +254,20 @@ const Page: React.FC = () => {
         }}
         className="sticky bottom-0 flex flex-wrap items-end gap-2 bg-ink py-3"
       >
+        {quoteUrl && (
+          <div className="relative w-full min-w-0">
+            {quote && <QuoteCard quote={quote} />}
+            <ErrorMessage message={quoteError} />
+            <button
+              type="button"
+              aria-label="引用をやめる"
+              onClick={clearQuote}
+              className="absolute -top-2 -right-1 size-6 cursor-pointer rounded-full bg-white text-sm font-bold text-ink"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {image && (
           <span className="relative basis-full">
             <Image
@@ -269,7 +320,7 @@ const Page: React.FC = () => {
         <button
           type="submit"
           aria-label="送信"
-          disabled={(!text.trim() && !image) || isWaiting}
+          disabled={(!text.trim() && !image && !quote) || isWaiting}
           className={primaryButton}
         >
           <FontAwesomeIcon icon={faPaperPlane} />
@@ -279,5 +330,12 @@ const Page: React.FC = () => {
     </main>
   );
 };
+
+// URL の ?quote= を読む画面は、Suspense で包む決まりになっている
+const Page: React.FC = () => (
+  <Suspense fallback={<Loading />}>
+    <Chat />
+  </Suspense>
+);
 
 export default Page;
