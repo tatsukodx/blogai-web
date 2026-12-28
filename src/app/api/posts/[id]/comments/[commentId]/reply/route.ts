@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { addReplies, continueTalk } from "@/lib/addComments";
+import { addReplies, continueChat, continueTalk } from "@/lib/addComments";
 import { getViewerId } from "@/lib/auth";
 import { toComments } from "@/lib/social";
 import { aiErrorResponse } from "@/lib/apiError";
@@ -13,7 +13,16 @@ export const POST = async (_req: Request, { params }: Context) => {
   try {
     const since = new Date().toISOString();
     const social = await addReplies(id, commentId, viewerId);
-    after(() => continueTalk(id, since)); // 険悪になったら、周りの人も反応する
+    // すでに返事があったとき (二重に頼まれたとき) は、続きも増やさない
+    const isNew = social.comments[id]?.some(
+      (c) => c.replyTo === commentId && c.createdAt >= since,
+    );
+    if (isNew) {
+      after(async () => {
+        await continueChat(id, commentId);
+        await continueTalk(id, since); // 険悪なら、言い合いになる
+      });
+    }
     return NextResponse.json(toComments(social, id, viewerId));
   } catch (e) {
     return aiErrorResponse(e, "返事の作成に失敗しました");

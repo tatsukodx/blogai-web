@@ -2,8 +2,10 @@ import {
   authorIdOf,
   findCalls,
   findFight,
+  pickChatters,
   pickReaders,
   pickResponders,
+  writeChat,
   writeComments,
   writeFight,
   writeReplies,
@@ -141,6 +143,34 @@ const answerCalls = async (postId: string, since: string): Promise<void> => {
     } catch (e) {
       console.warn("呼ばれた人の返事:", e instanceof Error ? e.message : e);
     }
+  }
+};
+
+// 人間のコメントに返事が付いたあと、住人どうしも交ざって会話を続ける
+export const continueChat = async (
+  postId: string,
+  commentId: string,
+): Promise<void> => {
+  try {
+    const social = await readSocial();
+    const speakers = pickChatters(social, postId, commentId);
+    const comment = social.comments[postId]?.find((c) => c.id === commentId);
+    if (!comment || speakers.length === 0) return;
+    const added = await writeChat(
+      await findPost(postId),
+      comment,
+      speakers,
+      social,
+    );
+    await updateSocial((latest) => {
+      const list = latest.comments[postId] ?? [];
+      // 書いている間に元のコメントが消されていたら、載せない
+      if (list.some((c) => c.id === commentId)) {
+        latest.comments[postId] = [...list, ...added];
+      }
+    });
+  } catch (e) {
+    console.warn("会話の続き:", e instanceof Error ? e.message : e);
   }
 };
 

@@ -66,7 +66,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
   const confirm = useConfirm();
-  const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って2回取り直す
+  const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って何回か取り直す
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // 返信を書いている相手のコメント
   const [waitingCount, setWaitingCount] = useState(0); // 自分のコメントへの返事待ちの数
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
@@ -109,7 +109,9 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       }
     };
     const timers =
-      updateCount > 0 ? [8, 18].map((s) => setTimeout(reload, s * 1000)) : [];
+      updateCount > 0
+        ? [6, 12, 20, 35].map((s) => setTimeout(reload, s * 1000))
+        : [];
     window.addEventListener(activityEvent, reload);
     return () => {
       ignore = true;
