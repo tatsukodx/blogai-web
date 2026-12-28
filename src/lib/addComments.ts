@@ -1,6 +1,7 @@
 import {
   authorIdOf,
   findCalls,
+  findFans,
   findFight,
   pickChatters,
   pickReaders,
@@ -66,15 +67,35 @@ const findPost = async (postId: string) => {
   };
 };
 
-const run = async (postId: string, count: number): Promise<Social> => {
+// 記事の内容と関係のある人を探す。失敗しても、コメントはいつも通り付ける
+const fansOf = async (
+  post: Awaited<ReturnType<typeof findPost>>,
+  social: Social,
+): Promise<Map<string, string>> => {
+  try {
+    return await findFans(post, social);
+  } catch (e) {
+    console.warn("関係のある人探し:", e instanceof Error ? e.message : e);
+    return new Map();
+  }
+};
+
+const run = async (
+  postId: string,
+  count: number,
+  callsFans: boolean,
+): Promise<Social> => {
   const post = await findPost(postId);
   await noteImages(post);
   const social = await readSocial();
-  const readers = pickReaders(social, postId, post.content, count);
+  const fans = callsFans ? await fansOf(post, social) : new Map();
+  // 関係のある人は全員来る。それだけで席が埋まらないように、1人分は空けておく
+  const seats = fans.size > 0 ? Math.max(count, fans.size + 1) : count;
+  const readers = pickReaders(social, postId, post.content, seats, fans);
   if (readers.length === 0) {
     throw new GeminiError("コメントできるユーザーがいません", 400);
   }
-  const added = await writeComments(post, readers, social);
+  const added = await writeComments(post, readers, social, fans);
   return updateSocial((latest) => {
     latest.comments[postId] = [...(latest.comments[postId] ?? []), ...added];
     return latest;
@@ -83,10 +104,17 @@ const run = async (postId: string, count: number): Promise<Social> => {
 
 // ユーザーたちにコメントを書いてもらい、保存する
 // 書いている途中にもう一度呼ばれたら、同じ結果を待つ
-export const addComments = (postId: string, count: number): Promise<Social> => {
+// callsFans が true なら、記事の内容と関係のある人も呼んでくる
+export const addComments = (
+  postId: string,
+  count: number,
+  callsFans = true,
+): Promise<Social> => {
   const current = writing.get(postId);
   if (current) return current;
-  const request = run(postId, count).finally(() => writing.delete(postId));
+  const request = run(postId, count, callsFans).finally(() =>
+    writing.delete(postId),
+  );
   writing.set(postId, request);
   return request;
 };
@@ -223,7 +251,7 @@ export const addCalledComments = async (postId: string): Promise<void> => {
     const count = await countCalled(postId);
     if (count > 0) {
       const since = new Date().toISOString();
-      await addComments(postId, count);
+      await addComments(postId, count, false);
       await continueTalk(postId, since);
     }
   } catch (e) {
