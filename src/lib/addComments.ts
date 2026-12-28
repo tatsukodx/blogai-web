@@ -16,6 +16,7 @@ import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
 import { readSocial, toAuthor, updateSocial, type Social } from "@/lib/social";
+import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
 
 // 今コメントを書いている途中の記事。同じ記事に二重で頼まないための記録
@@ -194,10 +195,11 @@ export const continueTalk = async (
   }
 };
 
-// AIが記事を書いたあとの仕事。コメントを付け、減っていれば題材も足しておく
+// AIが記事を書いたあとの仕事。コメントを付け、題材の補充と画像の片づけもしておく
 export const finishAiPost = async (postId: string): Promise<void> => {
   await addFirstComments(postId);
   await refillTopics();
+  await tidyImages();
 };
 
 // 記事を直して@を書き足したときに、呼ばれた人にだけ来てもらう

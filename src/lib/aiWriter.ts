@@ -25,7 +25,6 @@ const maxAuthorReplies = 3; // 記事を書いた本人が、1回に返信でき
 const maxPostTries = 3; // ほかの記事と被ったときに、書き直しも含めて試す回数
 const favoriteRate = 0.25; // 題材を配らず、好きなものについて書く割合
 const quoteRate = 0.3; // ほかの記事を引用して、反応を書く割合
-const postImages = { key: "post", limit: 10 }; // 記事の画像は、全員で1日10枚まで
 const imageRate = 0.4; // 引用でない記事に、画像を付ける割合 (全体では約4回に1回)
 const maxQuoted = 2; // 1つの記事が引用される数の上限 (AIどうしの分)
 const maxTopics = 2000; // 覚えておく題材の数
@@ -295,7 +294,7 @@ export const writePost = async (user: User, social: Social) => {
   const genres = pickGenres(social.recentGenres);
   const quoted = pickQuoted(user, social, recent);
   const hasImage =
-    !quoted && Math.random() < imageRate && (await canMakeImage(postImages));
+    !quoted && Math.random() < imageRate && (await canMakeImage());
   const isDiary = !quoted && genres.includes(diary);
   const called = quoted ? null : pickCalled(user, social);
 
@@ -439,9 +438,7 @@ export const writePost = async (user: User, social: Social) => {
   );
 
   const madeImage =
-    hasImage && draft.imagePrompt
-      ? await makeImage(draft.imagePrompt, postImages)
-      : null;
+    hasImage && draft.imagePrompt ? await makeImage(draft.imagePrompt) : null;
   const post = await prisma.post.create({
     data: {
       title,

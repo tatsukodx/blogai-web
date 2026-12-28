@@ -14,7 +14,8 @@ const style = [
   "fresh, youthful, lots of open space, high detail, wide composition with the subject in the center",
 ].join(", ");
 
-// 1日に作る枚数の上限 (データベースの容量の節約)。key ごとに数える
+// 1日に作る枚数の上限。key ごとに数える。決めなければ上限なし
+// (Cloudflare の無料枠を使い切った日は、作るのに失敗して文字だけになる)
 type Quota = { key: string; limit: number };
 const timeout = 30_000;
 
@@ -25,11 +26,10 @@ const settings = () => ({
 const counterId = ({ key }: Quota) => `saved-image:${key}:${todayInJapan()}`;
 
 // 今日はまだ画像を作れるか
-export const canMakeImage = async (quota: Quota): Promise<boolean> => {
+export const canMakeImage = async (quota?: Quota): Promise<boolean> => {
   const { accountId, token } = settings();
-  return (
-    !!accountId && !!token && (await readCount(counterId(quota))) < quota.limit
-  );
+  if (!accountId || !token) return false;
+  return !quota || (await readCount(counterId(quota))) < quota.limit;
 };
 
 // 記事に出る横長の形に切り抜き、小さくする。できなければ元のまま使う
@@ -49,7 +49,7 @@ const shrink = async (data: Buffer): Promise<Buffer> => {
 // 英語の説明から画像を作って保存し、URLを返す。失敗したら null (文字だけになる)
 export const makeImage = async (
   prompt: string,
-  quota: Quota,
+  quota?: Quota,
 ): Promise<string | null> => {
   const { accountId, token } = settings();
   if (!accountId || !token) return null;
@@ -80,7 +80,7 @@ export const makeImage = async (
     const id = crypto.randomUUID();
     const data = await shrink(Buffer.from(result.image, "base64"));
     if (!(await postImageFolder.save(id, data))) return null;
-    await countUp(counterId(quota), 24 * 60); // 失敗した分は数えない
+    if (quota) await countUp(counterId(quota), 24 * 60); // 失敗した分は数えない
     console.log("画像の作成: できました");
     return `/api/images/${id}`;
   } catch (e) {
