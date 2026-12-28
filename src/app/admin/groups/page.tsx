@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { cn } from "cn";
+import { useConfirm } from "@/app/_components/ConfirmProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import {
   dangerButton,
@@ -18,6 +19,7 @@ const api = "/api/admin/groups";
 
 const Page: React.FC = () => {
   const { data: users, setData, error } = useApi<UserWithCount[]>("/api/users");
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<string | null>(null); // 名前を変えている所属
   const [newName, setNewName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -41,7 +43,7 @@ const Page: React.FC = () => {
     }
   };
 
-  const rename = (name: string) => {
+  const rename = async (name: string) => {
     const next = cleanGroupName(newName);
     if (!next || isSaving) return;
     if (next === name) {
@@ -51,18 +53,19 @@ const Page: React.FC = () => {
     const isMerge = names.includes(next);
     if (
       isMerge &&
-      !window.confirm(
+      !(await confirm(
         `「${next}」はすでにあります。「${name}」のメンバーを移して、1つにまとめますか？`,
-      )
+        "まとめる",
+      ))
     ) {
       return;
     }
     run("PUT", { name, newName: next });
   };
 
-  const remove = (name: string) => {
+  const remove = async (name: string) => {
     const message = `所属「${name}」を削除しますか？\n${membersOf(name).length}人から、この所属が外れます。ユーザーと、書いた関係は残ります。`;
-    if (window.confirm(message)) run("DELETE", { name });
+    if (await confirm(message)) run("DELETE", { name });
   };
 
   return (

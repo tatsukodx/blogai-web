@@ -16,6 +16,15 @@ export const dynamic = "force-dynamic";
 // 自動投稿の間隔。毎回3〜5分のどこかにする
 const nextInterval = () => (3 + Math.random() * 2) * 60 * 1000;
 
+// 次に書く人をくじ引きで選ぶ。続けて同じ人にならないよう、最近書いた人 (全体の半分) は休む
+// 合計の数で比べると、新しい人が追いつくまで、その人ばかりになってしまう
+const pickWriter = (users: User[], authorIds: (string | undefined)[]): User => {
+  const recentIds = [...new Set(authorIds)]
+    .filter((id) => users.some((u) => u.id === id))
+    .slice(0, Math.floor(users.length / 2));
+  return shuffle(users.filter((u) => !recentIds.includes(u.id)))[0];
+};
+
 // [GET] /api/activity 自動投稿が ON かどうか
 export const GET = async () => {
   try {
@@ -96,12 +105,10 @@ export const POST = async () => {
         now >= social.nextPostAt;
       let next: User | null = null;
       if (canPost) {
-        const authorIds = Object.values(social.authors);
-        const postCount = (u: User) =>
-          authorIds.filter((a) => a === u.id).length;
-        next = shuffle(activeUsers(social)).sort(
-          (a, b) => postCount(a) - postCount(b),
-        )[0];
+        next = pickWriter(
+          activeUsers(social),
+          posts.map(({ id }) => social.authors[id]),
+        );
         // 書く前に記録して、同時に2回投稿されるのを防ぐ
         social.nextPostAt = now + nextInterval();
       }

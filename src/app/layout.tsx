@@ -7,6 +7,7 @@ config.autoAddCss = false;
 
 import ActivityRunner from "@/app/_components/ActivityRunner";
 import NewPostButton from "@/app/_components/NewPostButton";
+import { ConfirmProvider } from "@/app/_components/ConfirmProvider";
 import { SessionProvider } from "@/app/_components/SessionProvider";
 import { getSession } from "@/lib/auth";
 import Header from "@/app/_components/Header";
@@ -29,10 +30,14 @@ const RootLayout = async ({ children }: Props) => {
         <SessionProvider
           session={session && { role: session.role, id: session.id }}
         >
-          <Header />
-          <div className="mx-4 mt-4 mb-28 max-w-2xl md:mx-auto">{children}</div>
-          <NewPostButton />
-          {session && <ActivityRunner />}
+          <ConfirmProvider>
+            <Header />
+            <div className="mx-4 mt-4 mb-28 max-w-2xl md:mx-auto">
+              {children}
+            </div>
+            <NewPostButton />
+            {session && <ActivityRunner />}
+          </ConfirmProvider>
         </SessionProvider>
       </body>
     </html>

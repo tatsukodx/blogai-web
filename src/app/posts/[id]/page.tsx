@@ -1,11 +1,13 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import type { Post } from "@/app/_types/Post";
 import AuthorLine from "@/app/_components/AuthorLine";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import Comments from "@/app/_components/Comments";
 import CoverImage from "@/app/_components/CoverImage";
+import DeleteButton from "@/app/_components/DeleteButton";
 import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
 import QuoteCard from "@/app/_components/QuoteCard";
@@ -15,6 +17,9 @@ import { useApi } from "@/app/_utils/useApi";
 const Page: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { data: post, setData, error } = useApi<Post>(`/api/posts/${id}`, true);
+
+  const router = useRouter();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (error) return <ErrorMessage message={error} />;
   if (!post) return <Loading />;
@@ -81,8 +86,18 @@ const Page: React.FC = () => {
               編集
             </Link>
           )}
+          {post.canEdit && (
+            <DeleteButton
+              url={`/api/admin/posts/${post.id}`}
+              confirmMessage={`記事「${post.title}」を削除しますか？\nコメントも一緒に消えます。`}
+              onDeleted={() => router.push("/")}
+              onError={setDeleteError}
+              className="cursor-pointer rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-red-300 hover:bg-red-400/10 disabled:opacity-50"
+            />
+          )}
         </div>
       </article>
+      <ErrorMessage message={deleteError} />
       <Comments key={post.id} postId={post.id} isMine={post.canEdit} />
     </main>
   );

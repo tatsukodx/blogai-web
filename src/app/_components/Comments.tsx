@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSpinner } from "@fortawesome/free-solid-svg-icons";
 import type { Comment } from "@/app/_types/User";
 import AuthorLine from "@/app/_components/AuthorLine";
+import { useConfirm } from "@/app/_components/ConfirmProvider";
 import CommentForm from "@/app/_components/CommentForm";
 import LikeButton from "@/app/_components/LikeButton";
 import MentionText from "@/app/_components/MentionText";
@@ -64,6 +65,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   const [isWriting, setIsWriting] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
+  const confirm = useConfirm();
   const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って2回取り直す
   const [replyingTo, setReplyingTo] = useState<string | null>(null); // 返信を書いている相手のコメント
   const [waitingCount, setWaitingCount] = useState(0); // 自分のコメントへの返事待ちの数
@@ -173,7 +175,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   };
 
   const remove = async (commentId: string) => {
-    if (!window.confirm("このコメントを消しますか？")) return;
+    if (!(await confirm("このコメントを消しますか？"))) return;
     setError(null);
     try {
       setComments(await apiFetch<Comment[]>(`${myUrl}/${commentId}`, "DELETE"));

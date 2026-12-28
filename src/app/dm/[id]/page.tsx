@@ -11,6 +11,7 @@ import {
   faPaperPlane,
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
+import { useConfirm } from "@/app/_components/ConfirmProvider";
 import Avatar from "@/app/_components/Avatar";
 import ImageButton from "@/app/_components/ImageButton";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
@@ -49,6 +50,7 @@ const Page: React.FC = () => {
   const url = `/api/dm/${id}`;
   const { data: dm, setData, error } = useApi<Dm>(url, true);
   const [text, setText] = useState("");
+  const confirm = useConfirm();
   const [image, setImage] = useState<string | null>(null); // これから送る画像
   const [isWaiting, setIsWaiting] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -116,7 +118,7 @@ const Page: React.FC = () => {
   };
 
   const clear = async () => {
-    if (!window.confirm(`${user.name}とのDMを全部消しますか？`)) return;
+    if (!(await confirm(`${user.name}とのDMを全部消しますか？`))) return;
     try {
       await apiFetch(url, "DELETE");
       setData({ user, messages: [], isUnread: false });
