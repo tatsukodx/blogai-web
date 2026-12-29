@@ -11,11 +11,12 @@ const styleLead =
 const style = [
   // 視点: 人の目の高さで、その場にいるように見せる
   "True-to-life perspective from a human viewpoint, with correct scale, converging lines and natural overlap; objects near the edges are cut off by the frame, and the subject sits off-center among ordinary surroundings",
-  // 光: 光る物や、きらきらした飾りを足さない
-  "Plain natural light from one believable source, even and calm exposure, soft ordinary shadows with a faint cool tint, calm and understated",
+  // 光と色: 光源の色で全体を染め、影には違う色を入れる
+  "The color of the light tints the whole picture, and the shadows lean toward a contrasting hue, giving a tender, nostalgic mood like a remembered moment; rich but natural colors, soft even exposure from one believable source",
   // 透明感と質感
-  "Clean clear air, fresh slightly pale colors, subtle reflections only where a surface is really glossy",
-  "Thin clean lines, fine brushwork, each surface with its own quiet texture and small signs of daily use",
+  "Clean clear air, subtle reflections only where a surface is really glossy, fine soft brushwork, each surface with its own quiet texture, gently used but clean",
+  // 輪郭: 黒い線で囲まず、色と光で形を出す
+  "Forms are shaped by light and color, with edges drawn only as faint hairline strokes in a slightly darker shade of each object's own color",
   "Unpopulated, with plain unmarked surfaces",
 ].join(". ");
 // 場面の説明にあると、写真のような絵や、光りすぎた絵になってしまう言葉
