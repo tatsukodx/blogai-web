@@ -27,7 +27,6 @@ const maxSaved = 200; // 1人のユーザーにつき残しておくメッセー
 const maxImagesToRead = 3; // 1回の返事で見てもらう画像の数
 const firstQuoteRate = 0.6; // 向こうから話しかけるとき、記事やコメントを引用する割合
 const replyQuoteRate = 0.4; // 返事のとき、引用できるものをAIに見せる割合
-const imagesPerDay = 10; // 1人がDMで1日に受け取れる、AIが作った画像の数
 
 export const newMessage = (
   message: Omit<Message, "id" | "createdAt">,
@@ -159,7 +158,6 @@ export const receiveDm = async (
     ? await pickQuoteCandidates(user, social, history)
     : [];
 
-  const quota = { key: `dm:${viewerId}`, limit: imagesPerDay };
   const reply = await writeDm({
     user,
     viewerId,
@@ -167,14 +165,12 @@ export const receiveDm = async (
     social,
     isFirst,
     images,
-    canSendImage: await canMakeImage(quota),
+    canSendImage: await canMakeImage(),
     quoteNotes,
     candidates,
     mustQuote: isFirst && Math.random() < firstQuoteRate,
   });
-  const picture = reply.imagePrompt
-    ? await makeImage(reply.imagePrompt, quota)
-    : null;
+  const picture = reply.imagePrompt ? await makeImage(reply.imagePrompt) : null;
 
   // 次からは画像を送り直さずに済むよう、見た内容を文章で残す
   if (images.length > 0) {
@@ -217,7 +213,15 @@ export const receiveDm = async (
             ...sign,
           }),
         ]
-      : []),
+      : reply.imagePrompt && !isFirst
+        ? // 「送るね」と言ったのに何も届かないと分かりにくいので、失敗したことを知らせる
+          [
+            newMessage({
+              isMine: false,
+              text: "（画像をうまく作れませんでした。少したってから、もう一度頼んでみてください）",
+            }),
+          ]
+        : []),
   ]);
 };
 
