@@ -4,23 +4,47 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 // 記事に載せる画像を、Cloudflare Workers AI に作ってもらう
 // キーが設定されていなければ、画像なしで動く
 
-const model = "@cf/black-forest-labs/flux-1-schnell";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
-// 前に書いた言葉ほど強く効くので、アニメの絵だということを、場面より先に伝える
+// 前に書いた言葉ほど強く効くので、アニメ映画の背景だということを、場面より先に伝える
 const styleLead =
-  "Hand-drawn 2D anime background illustration, flat cel shading, thin clean line art of:";
+  "A beautifully detailed background painting from a modern Japanese anime film, showing this scene:";
 const style = [
-  "Bright pastel colors, simplified shapes, pale tinted shadows, translucent airy light, one dominant light color washing over the whole scene, glassy highlights, gentle bloom",
-  // 横長に切り抜くとき上下が消えるので、主役を真ん中に収めてもらう
-  "Wide view, the main subject whole and in the exact center, plenty of empty space above and below",
-  "An empty, unpopulated, quiet scene with plain unmarked surfaces",
+  // 透明感: 空気・光・映りこみ
+  "The air is crystal clear and luminous, soft shafts of light pass through it, gentle haze fades the distance, thin and glossy things glow with light shining through them and carry delicate reflections",
+  // 質感: 物ごとに描き分ける
+  "Each surface has its own distinct, tactile texture, painted with fine brushwork and layered gradients over thin clean lines",
+  "Shadows are transparent and tinted blue or violet, with colored light bouncing into them, and small bright highlights sparkle along the edges",
+  "One mood color ties the scene together, with fresh vivid accents, bright exposure and gentle bloom",
+  "Deep composition with a softly blurred foreground, a clear middle ground and a detailed far background, the main subject fully visible",
+  "The scene is quiet and unpopulated, with plain unmarked surfaces",
 ].join(". ");
 // 場面の説明にあると、写真のような絵になってしまう言葉
 const photoWords =
   /\b(?:(?:photo-?|hyper-?|ultra-?)?realistic(?:ally)?|photographic|cinematic|dslr|bokeh|\d+ ?mm(?: lens)?|shot (?:on|with) [^,.]*)\b/gi;
 const toPrompt = (scene: string) =>
   `${styleLead} ${scene.replace(photoWords, "").replace(/ {2,}/g, " ").slice(0, 600)} ${style}.`;
-const steps = 6; // 描きこみの回数 (最大8)。増やすと細かくなるが、1日に作れる枚数は減る
+
+// 使う画像AI。上から順に試す。1枚で使う無料枠は、1つ目が約104、2つ目が約77 (1日に10,000まで)
+const models: { name: string; toBody: (prompt: string) => BodyInit }[] = [
+  {
+    name: "flux-2-klein-4b",
+    // 横長のまま作れる。このAIには、フォームの形で送る決まり
+    toBody: (prompt) => {
+      const form = new FormData();
+      form.append("prompt", prompt);
+      form.append("width", "1344");
+      form.append("height", "768");
+      return form;
+    },
+  },
+  {
+    name: "flux-1-schnell",
+    toBody: (prompt) =>
+      new Blob([JSON.stringify({ prompt, steps: 6 })], {
+        type: "application/json",
+      }),
+  },
+];
 
 // 1日に作る枚数の上限。key ごとに数える。決めなければ上限なし
 // (Cloudflare の無料枠を使い切った日は、作るのに失敗して文字だけになる)
@@ -54,45 +78,52 @@ const shrink = async (data: Buffer): Promise<Buffer> => {
   }
 };
 
-// 英語の説明から画像を作って保存し、URLを返す。失敗したら null (文字だけになる)
-export const makeImage = async (
+// 1つの画像AIに頼む。失敗したら null
+const requestImage = async (
+  { name, toBody }: (typeof models)[number],
   prompt: string,
-  quota?: Quota,
-): Promise<string | null> => {
+): Promise<Buffer | null> => {
   const { accountId, token } = settings();
   if (!accountId || !token) return null;
   try {
     const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`,
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/@cf/black-forest-labs/${name}`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          prompt: toPrompt(prompt),
-          steps,
-        }),
+        // Content-Type は、body の形に合わせて自動で付く
+        headers: { Authorization: `Bearer ${token}` },
+        body: toBody(prompt),
         signal: AbortSignal.timeout(timeout),
       },
     );
     if (!response.ok) {
-      console.warn("画像の作成:", response.status, await response.text());
+      console.warn("画像の作成:", name, response.status, await response.text());
       return null;
     }
     const { result } = (await response.json()) as {
       result?: { image?: string };
     };
-    if (!result?.image) return null;
-    const id = crypto.randomUUID();
-    const data = await shrink(Buffer.from(result.image, "base64"));
-    if (!(await postImageFolder.save(id, data))) return null;
-    if (quota) await countUp(counterId(quota), 24 * 60); // 失敗した分は数えない
-    console.log("画像の作成: できました");
-    return `/api/images/${id}`;
+    return result?.image ? Buffer.from(result.image, "base64") : null;
   } catch (e) {
-    console.warn("画像の作成:", e instanceof Error ? e.message : e);
+    console.warn("画像の作成:", name, e instanceof Error ? e.message : e);
     return null;
   }
+};
+
+// 英語の説明から画像を作って保存し、URLを返す。失敗したら null (文字だけになる)
+export const makeImage = async (
+  scene: string,
+  quota?: Quota,
+): Promise<string | null> => {
+  const prompt = toPrompt(scene);
+  for (const model of models) {
+    const image = await requestImage(model, prompt);
+    if (!image) continue;
+    const id = crypto.randomUUID();
+    if (!(await postImageFolder.save(id, await shrink(image)))) return null;
+    if (quota) await countUp(counterId(quota), 24 * 60); // 失敗した分は数えない
+    console.log("画像の作成: できました", model.name);
+    return `/api/images/${id}`;
+  }
+  return null;
 };
