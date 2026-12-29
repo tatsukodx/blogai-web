@@ -1,12 +1,13 @@
 import { after, NextResponse } from "next/server";
 import { addCalledComments } from "@/lib/addComments";
 import { removeUnusedImages } from "@/lib/cleanImages";
+import { asPostImages } from "@/lib/commentText";
 import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessCanEditPost } from "@/lib/auth";
 import { errorResponse, hasPrismaCode, readJson } from "@/lib/apiError";
 import { addPostMentions } from "@/lib/notices";
-import { removePostData, updateSocial } from "@/lib/social";
+import { readSocial, removePostData, updateSocial } from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
 type Context = { params: Promise<{ id: string }> };
@@ -56,8 +57,13 @@ export const DELETE = async (_req: Request, { params }: Context) => {
   if (denied) return denied;
   try {
     const post = await prisma.post.delete({ where: { id } });
-    await removeUnusedImages(post);
+    const comments = (await readSocial()).comments[id] ?? [];
     await removePostData(id); // いいねやコメントも一緒に消す
+    // 先にコメントを消しておかないと、「まだ使っている画像」とみなされて残る
+    await removeUnusedImages(post);
+    for (const comment of comments) {
+      if (comment.image) await removeUnusedImages(asPostImages(comment));
+    }
     return NextResponse.json({ msg: `「${post.title}」を削除しました。` });
   } catch (e) {
     if (hasPrismaCode(e, "P2025")) {

@@ -12,6 +12,7 @@ import {
   writeFight,
   writeReplies,
 } from "@/lib/aiWriter";
+import { asPostImages, commentText } from "@/lib/commentText";
 import { comesWhenCalled } from "@/lib/appear";
 import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
@@ -25,7 +26,6 @@ import {
   updateSocial,
   type Social,
 } from "@/lib/social";
-import { withStickerText } from "@/lib/stickers";
 import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
 
@@ -68,7 +68,7 @@ const findPost = async (postId: string) => {
         ...(comment && {
           talk: {
             name: commenterName(social, comment),
-            text: withStickerText(comment, social),
+            text: commentText(comment, social),
             lines: talkLines(social, quoted.id, comment.id),
           },
         }),
@@ -276,13 +276,19 @@ export const addReplies = async (
   viewerId: string,
 ): Promise<Social> => {
   const post = await findPost(postId);
+  const findMine = (from: Social) =>
+    from.comments[postId]?.find(
+      (c) =>
+        c.id === commentId &&
+        c.userId === (viewerId === "me" ? "owner" : viewerId),
+    );
+  const saved = findMine(await readSocial());
   await noteImages(post);
+  if (saved?.image) {
+    await noteImages({ title: post.title, ...asPostImages(saved) });
+  }
   const social = await readSocial();
-  const comment = social.comments[postId]?.find(
-    (c) =>
-      c.id === commentId &&
-      c.userId === (viewerId === "me" ? "owner" : viewerId),
-  );
+  const comment = findMine(social);
   if (!comment) throw new GeminiError("コメントが見つかりませんでした", 404);
   const isAi = (userId: string) => social.users.some((u) => u.id === userId);
   if (

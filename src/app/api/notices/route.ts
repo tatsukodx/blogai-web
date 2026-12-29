@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { Notice, NoticeList } from "@/app/_types/Notice";
 import { errorResponse } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
+import { commentSummary } from "@/lib/commentText";
 import { isUnread } from "@/lib/dm";
 import { prisma } from "@/lib/prisma";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
@@ -75,7 +76,7 @@ export const GET = async (req: Request) => {
           postTitle: post.title,
           commentId: n.commentId,
           isMyComment: n.isMyComment,
-          text: comment && withStickerText(comment, social),
+          text: comment && commentSummary(comment, social),
           createdAt: n.createdAt,
           isNew: n.createdAt > readAt,
         },

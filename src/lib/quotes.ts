@@ -3,7 +3,8 @@ import type { QuoteRef } from "@/app/_types/User";
 import { findHashtags, splitLastHashtags } from "@/lib/hashtags";
 import { replaceImages } from "@/lib/postImages";
 import { prisma } from "@/lib/prisma";
-import { toStickerView, withStickerText } from "@/lib/stickers";
+import { commentText } from "@/lib/commentText";
+import { toStickerView } from "@/lib/stickers";
 import {
   commenterName,
   toAuthor,
@@ -77,7 +78,7 @@ export const loadQuotes = async (refs: QuoteRef[], social: Social) => {
         comment: comment
           ? {
               id: comment.id,
-              text: comment.text,
+              text: comment.text || (comment.image ? "（画像）" : ""),
               ...toStickerView(social, comment.sticker),
               author: toAuthor(social, comment.userId, comment.guestName),
             }
@@ -150,6 +151,6 @@ export const talkLines = (
     .slice(start, start + maxTalkLines)
     .map(
       (c) =>
-        `- ${commenterName(social, c)}${toWhom(social, thread, c)}: ${withStickerText(c, social)}`,
+        `- ${commenterName(social, c)}${toWhom(social, thread, c)}: ${commentText(c, social)}`,
     );
 };

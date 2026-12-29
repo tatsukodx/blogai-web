@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { addFirstComments } from "@/lib/addComments";
 import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
-import { denyIfTooMany, getSession, viewerIdOf } from "@/lib/auth";
+import { getSession, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { ensureGuest } from "@/lib/guests";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
@@ -23,8 +23,6 @@ export const POST = async (req: Request) => {
   if (message) return errorResponse(message, 400);
 
   const session = await getSession();
-  const denied = await denyIfTooMany("post");
-  if (denied) return denied;
   if (!session) return errorResponse("ログインし直してください", 401);
 
   try {

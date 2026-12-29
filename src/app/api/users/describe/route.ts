@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
 import { userLimits } from "@/app/_types/User";
 import { describeUser } from "@/lib/aiWriter";
-import { denyIfTooMany } from "@/lib/auth";
 import { aiErrorResponse, errorResponse, readJson } from "@/lib/apiError";
 
 // [POST] /api/users/describe 短い指示から、ユーザーの説明を作ってもらう
 // ここではまだ保存しない。本人が確認・修正してから登録する
 export const POST = async (req: Request) => {
-  const denied = await denyIfTooMany("ask");
-  if (denied) return denied;
   const body = (await readJson(req)) as {
     hint?: unknown;
     name?: unknown;

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -7,7 +8,8 @@ import { faSpinner } from "@fortawesome/free-solid-svg-icons";
 import type { Comment } from "@/app/_types/User";
 import AuthorLine from "@/app/_components/AuthorLine";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
-import CommentForm from "@/app/_components/CommentForm";
+import CommentForm, { type CommentDraft } from "@/app/_components/CommentForm";
+import CommentQuote from "@/app/_components/CommentQuote";
 import LikeButton from "@/app/_components/LikeButton";
 import MentionText from "@/app/_components/MentionText";
 import ReplyTargets from "@/app/_components/ReplyTargets";
@@ -192,16 +194,12 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
     }
   };
 
-  const send = async (
-    text: string,
-    sticker?: string,
-    targets: string[] = [],
-  ) => {
+  const send = async (draft: CommentDraft, targets: string[] = []) => {
     const [replyTo, ...alsoTo] = targets;
     const saved = await apiFetch<{ id: string; comments: Comment[] }>(
       myUrl,
       "POST",
-      { text, sticker, replyTo, alsoTo },
+      { ...draft, replyTo, alsoTo },
     );
     setComments(saved.comments);
     setReplyingTo(null);
@@ -227,9 +225,10 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       isMe && alsoIds.length > 0 ? alsoIds : [comment.id, ...alsoIds];
     return (
       <CommentForm
+        postId={postId}
         label={isMe ? "続きを書く" : `${comment.author.name}に返信`}
         autoFocus
-        onSubmit={(text, sticker) => send(text, sticker, targets)}
+        onSubmit={(draft) => send(draft, targets)}
         onCancel={() => setReplyingTo(null)}
       >
         {others.length > 0 && (
@@ -247,7 +246,11 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   return (
     <section id="comments" className="mt-8">
       <h2 className="text-lg font-bold">コメント {comments.length}件</h2>
-      <CommentForm label="コメントを書く" onSubmit={send} />
+      <CommentForm
+        postId={postId}
+        label="コメントを書く"
+        onSubmit={(draft) => send(draft)}
+      />
       <ul className="divide-y divide-line" aria-live="polite">
         {toThreads(comments).map((comment) => (
           <li
@@ -276,6 +279,21 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
               )}
               {comment.sticker !== undefined && (
                 <StickerImage sticker={comment.sticker} className="my-1" />
+              )}
+              {comment.image && (
+                <a href={comment.image} target="_blank" rel="noreferrer">
+                  <Image
+                    src={comment.image}
+                    alt={`${comment.author.name}が付けた画像`}
+                    width={320}
+                    height={240}
+                    unoptimized
+                    className="my-2 max-h-80 w-auto max-w-full rounded-xl"
+                  />
+                </a>
+              )}
+              {comment.quotedId && (
+                <CommentQuote quotedId={comment.quotedId} postId={postId} />
               )}
               <div className="mt-1 -ml-2.5 flex flex-wrap items-center gap-x-0.5">
                 <LikeButton

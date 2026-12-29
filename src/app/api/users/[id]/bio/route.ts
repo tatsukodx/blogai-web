@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { writeBio } from "@/lib/aiWriter";
-import { denyIfTooMany, denyUnlessCanEditUser } from "@/lib/auth";
+import { denyUnlessCanEditUser } from "@/lib/auth";
 import { aiErrorResponse, errorResponse } from "@/lib/apiError";
 import { readSocial, updateSocial } from "@/lib/social";
 
@@ -11,8 +11,6 @@ export const POST = async (_req: Request, { params }: Context) => {
   const { id } = await params;
   const denied = await denyUnlessCanEditUser(id);
   if (denied) return denied;
-  const tooMany = await denyIfTooMany("ask");
-  if (tooMany) return tooMany;
   try {
     const social = await readSocial();
     const user = social.users.find((u) => u.id === id);

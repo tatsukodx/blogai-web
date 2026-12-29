@@ -3,7 +3,7 @@ import { userLimits, type User, type UserWithCount } from "@/app/_types/User";
 import { canEditUser, getSession, getViewerId, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { toClientUser } from "@/lib/clientUser";
-import { deleteAvatar, saveAvatar } from "@/lib/avatar";
+import { saveAvatar } from "@/lib/avatar";
 import {
   applyGroupChanges,
   checkGroupChanges,
@@ -55,41 +55,26 @@ export const POST = async (req: Request) => {
   if (message) return errorResponse(message, 400);
 
   try {
-    // 友達が作れる数だけ決めておく。上限なら、画像を保存する前に断る
-    const overMessage = (users: User[]) => {
-      const mine = users.filter((u) => u.createdBy === viewerId).length;
-      return !isOwner && mine >= userLimits.countPerFriend
-        ? `1人が作れるユーザーは${userLimits.countPerFriend}人までです`
-        : null;
-    };
-    const current = await readSocial();
-    const early =
-      overMessage(current.users) ??
-      checkGroupChanges(current, others, viewerId);
+    // 所属を変えられないなら、画像を保存する前に断る
+    const early = checkGroupChanges(await readSocial(), others, viewerId);
     if (early) return errorResponse(early, 400);
     const id = crypto.randomUUID();
     const image = await saveAvatar(id, input.image, null);
     if (image === undefined) {
       return errorResponse("アイコン画像を読み取れませんでした", 400);
     }
-    const result = await updateSocial((social) => {
-      const over = overMessage(social.users);
-      if (over) return { error: over };
+    const added = await updateSocial((social) => {
       applyGroupChanges(social, others);
-      const added: User = {
+      const user: User = {
         ...input,
         id,
         image,
         ...(!isOwner && { createdBy: viewerId }),
       };
-      social.users.push(added);
-      return { added: toClientUser(added) };
+      social.users.push(user);
+      return toClientUser(user);
     });
-    if (result.error) {
-      await deleteAvatar(id);
-      return errorResponse(result.error, 400);
-    }
-    return NextResponse.json(result.added);
+    return NextResponse.json(added);
   } catch (e) {
     console.error(e);
     return errorResponse("ユーザーの作成に失敗しました", 500);

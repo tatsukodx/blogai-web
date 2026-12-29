@@ -42,18 +42,17 @@ export const denyUnlessCanEditUser = async (userId: string) => {
     : errorResponse("設定できるのは、自分が作ったユーザーだけです", 403);
 };
 
-// 友達が1日にできる回数。管理人には上限がない
-const friendDailyLimits = { post: 10, image: 30, ask: 20, dm: 100 };
+const friendDailyStickers = 30; // 友達1人が1日に登録できるステッカーの数
 
-export const denyIfTooMany = async (kind: keyof typeof friendDailyLimits) => {
+export const denyIfTooManyStickers = async () => {
   const session = await getSession();
   if (!session) return errorResponse("ログインし直してください", 401);
   if (session.role === "owner") return null;
   const count = await countUp(
-    `${kind}:${session.id}:${todayInJapan()}`,
+    `sticker:${session.id}:${todayInJapan()}`,
     24 * 60,
   );
-  return count > friendDailyLimits[kind]
-    ? errorResponse("今日できる回数を超えました。また明日！", 429)
+  return count > friendDailyStickers
+    ? errorResponse("今日登録できる数を超えました。また明日！", 429)
     : null;
 };

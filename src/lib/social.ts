@@ -27,6 +27,8 @@ export type StoredComment = {
   createdAt: string;
   likes: string[]; // いいねした人のID
   sticker?: string; // 貼ったステッカーのID
+  image?: string; // 付けた画像のURL
+  quote?: { postId: string; text: string }; // 引用した記事。text はAIに伝えるための短い文
   replyTo?: string; // 返信先のコメントのID
   alsoTo?: string[]; // 何人かにまとめて返信したときの、2人目からのコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
@@ -304,6 +306,8 @@ export const toComments = (
       id: c.id,
       text: c.text,
       ...toStickerView(social, c.sticker),
+      ...(c.image && { image: c.image }),
+      ...(c.quote && { quotedId: c.quote.postId }),
       mentions: findMentions(c.text, mentionable(social)),
       createdAt: c.createdAt,
       author: toAuthor(social, c.userId, c.guestName),
@@ -360,6 +364,10 @@ export const removePostData = (postId: string) =>
     delete social.quotes[postId];
     delete social.quotedComments[postId];
     delete social.postDms[postId];
+    // 消した記事の中身が、引用したコメントに残らないようにする
+    for (const comment of Object.values(social.comments).flat()) {
+      if (comment.quote?.postId === postId) comment.quote.text = "消された記事";
+    }
     for (const viewerId of Object.keys(social.notices)) {
       social.notices[viewerId] = social.notices[viewerId].filter(
         (n) => n.postId !== postId,

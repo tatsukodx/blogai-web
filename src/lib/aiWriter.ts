@@ -4,6 +4,7 @@ import {
   type QuoteRef,
   type User,
 } from "@/app/_types/User";
+import { commentText } from "@/lib/commentText";
 import { generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
@@ -58,6 +59,8 @@ const helperRate = 0.6; // 言い合いで、助っ人を @ で呼ぶ割合
 const humanMentionRate = 0.15; // そのうち、人間 (管理人か友達) を呼ぶ割合
 
 export const commonRules = [
+  // 鳴き声しか出さない、決まった語尾しか使わない、といった変わった話し方の人のため
+  "性格の説明に「話し方の決まり」が書かれている人は、その決まりを、文字数・具体的に書くこと・返事として成り立つことなど、ほかのどの指示よりも優先してください。意味が通らなくなっても、ふつうの話し方に直したり、説明を足したりしません。",
   "既存の作品のキャラクターの場合は口調だけをまね、作中のセリフをそのまま使わないでください。",
   "差別的な表現、実在の個人の話題、個人への攻撃は書かないでください。",
   "HTMLタグ・見出し・Markdown記号は使わないでください。",
@@ -441,7 +444,7 @@ export const writePost = async (
   const talk = quoted &&
     said && {
       name: commenterName(social, said),
-      text: withStickerText(said, social),
+      text: commentText(said, social),
       lines: talkLines(social, quoted.id, said.id),
     };
   const quotedName = talk ? talk.name : quotedAuthor;
@@ -650,10 +653,12 @@ export const pickResponders = (
 ): User[] => {
   const comments = social.comments[postId] ?? [];
   const parents = comments.filter((c) => isReplyTo(comment, c.id));
-  // @で呼ばれた人 → 返信された人 → 記事を書いた人 の順
+  // @で呼ばれた人 → 返信された人 → 引用された人 → 記事を書いた人 の順
   const ids = new Set([
     ...findMentions(comment.text, mentionable(social)).map((m) => m.id),
     ...parents.map((c) => c.userId),
+    // 引用された記事を書いた人も見に来る
+    ...(comment.quote ? [authorIdOf(social, comment.quote.postId)] : []),
     authorIdOf(social, postId),
   ]);
   const authorId = authorIdOf(social, postId);
@@ -700,6 +705,14 @@ const alsoToOf = (
   }
   return ids.size > 0 ? { alsoTo: [...ids.values()].slice(0, 4) } : {};
 };
+
+// コメントに画像や引用が付いているときだけ足す指示
+const attachedRules = ({ image, quote }: StoredComment) =>
+  image || quote
+    ? [
+        "返事をするコメントには、画像や、ほかの記事の引用が付いています。（画像: ...）（引用した記事: ...）の中身をよく読み、具体的なところに触れてください。自分や知り合いが書いた記事なら、本人や知り合いとして反応します。中身が不明な画像のことは、見えたふりをしません。",
+      ]
+    : [];
 
 const heatedRule =
   "isHeated は、相手の言ったことに本気で腹を立てたり、強く反論したりして、言い合いになりそうなコメントだけ true にします。軽いツッコミ・じゃれ合い・照れ隠しは false です。";
@@ -775,6 +788,7 @@ export const writeReplies = async (
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で書いてください。",
     "1つの返事は120文字以内。本文に自分の名前の書き出しは不要です。",
     "けんかを売られたり、納得できないことを言われたりしたら、性格に合えば引かずに言い返してかまいません。",
+    ...attachedRules(comment),
     heatedRule,
     ...(stickers?.rules ?? []),
     ...fightRules,
@@ -792,13 +806,12 @@ export const writeReplies = async (
       "これまでのコメント:",
       ...(before.length > 0
         ? before.map(
-            (c) =>
-              `- ${commenterName(social, c)}: ${withStickerText(c, social)}`,
+            (c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`,
           )
         : ["(なし)"]),
       "",
       `返事をするコメント（${writer}が書いたもの${toWhom(social, comments, comment)}）:`,
-      withStickerText(comment, social),
+      commentText(comment, social),
     ].join("\n"),
     {
       type: "ARRAY",
@@ -959,7 +972,7 @@ export const describeQuotes = async (
       const isFull = fullIds.includes(id);
       const writer = nameOf(social, authorIdOf(social, post.id));
       const head = comment
-        ? `${commenterName(social, comment)}のコメント「${withStickerText(comment, social)}」。${writer}の記事「${post.title}」に付いたもの`
+        ? `${commenterName(social, comment)}のコメント「${commentText(comment, social)}」。${writer}の記事「${post.title}」に付いたもの`
         : `${writer}の記事「${post.title}」`;
       if (!isFull) return [[id, head]];
       const body = postLines(post, social).join("\n").slice(0, 1200);
@@ -1444,7 +1457,7 @@ export const writeComments = async (
       ...(existing.length > 0
         ? existing.map(
             (c) =>
-              `- ${commenterName(social, c)}${toWhom(social, existing, c)}: ${withStickerText(c, social)}`,
+              `- ${commenterName(social, c)}${toWhom(social, existing, c)}: ${commentText(c, social)}`,
           )
         : ["(まだない)"]),
     ].join("\n"),
@@ -1658,12 +1671,10 @@ export const writeFight = async (
       ...comments
         .slice(-15)
         .filter((c) => c.id !== start.id)
-        .map(
-          (c) => `- ${commenterName(social, c)}: ${withStickerText(c, social)}`,
-        ),
+        .map((c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`),
       "",
       `きっかけのコメント（${attackerName} から ${targetName} へ）:`,
-      withStickerText(start, social),
+      commentText(start, social),
     ].join("\n"),
     {
       type: "ARRAY",
@@ -1776,6 +1787,7 @@ export const writeChat = async (
     alsoToRule,
     "speaker には書いている人の名前を入れ、text は必ずその人自身の性格と口調で、100文字以内で書いてください。本文に自分の名前の書き出しは不要です。",
     "本文に「@」は使わないでください。",
+    ...attachedRules(comment),
     heatedRule,
     ...(stickers?.rules ?? []),
     ...fightRules,
@@ -1795,7 +1807,7 @@ export const writeChat = async (
         .slice(-15)
         .map(
           (c) =>
-            `- ${commenterName(social, c)}${toWhom(social, comments, c)}: ${withStickerText(c, social)}`,
+            `- ${commenterName(social, c)}${toWhom(social, comments, c)}: ${commentText(c, social)}`,
         ),
     ].join("\n"),
     {

@@ -70,9 +70,20 @@ export const addNotices = (before: Social, after: Social) => {
       if (!oldLikes) {
         const mentioned = findMentions(comment.text, humansOf(after));
         const parents = comments.filter((c) => isReplyTo(comment, c.id));
-        // 1人に1つだけ。呼ばれた > 返信された > 記事に付いた の順
-        const receivers = new Map<string, "mention" | "reply" | "comment">([
+        // 1人に1つだけ。呼ばれた > 返信された > 引用された > 記事に付いた の順
+        const receivers = new Map<
+          string,
+          "mention" | "reply" | "quote" | "comment"
+        >([
           [authorId, "comment"],
+          ...(comment.quote
+            ? [
+                [
+                  after.authors[comment.quote.postId] ?? "owner",
+                  "quote",
+                ] as const,
+              ]
+            : []),
           ...parents.map((c) => [c.userId, "reply"] as const),
           ...mentioned.map((m) => [m.id, "mention"] as const),
         ]);

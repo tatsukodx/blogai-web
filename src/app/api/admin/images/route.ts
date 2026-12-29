@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { denyIfTooMany } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postImageFolder, saveGif } from "@/lib/cleanImages";
 
@@ -25,8 +24,6 @@ const receiveGif = async (req: Request) => {
 
 // [POST] /api/admin/images 画像ファイルを受け取って保存し、URLを返す
 export const POST = async (req: Request) => {
-  const denied = await denyIfTooMany("image");
-  if (denied) return denied;
   if (Number(req.headers.get("content-length")) > maxBytes) {
     return errorResponse("画像が大きすぎます（4MBまで）", 413);
   }

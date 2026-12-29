@@ -96,6 +96,8 @@ export type Comment = {
   id: string;
   text: string; // ステッカーだけなら空
   sticker?: StickerView | null; // 貼ったステッカー。消されていたら null
+  image?: string; // 付けた画像のURL
+  quotedId?: string; // 引用した記事のID
   mentions: Mention[];
   createdAt: string;
   author: Author;
@@ -140,7 +142,6 @@ export type DmList = {
 };
 
 export const userLimits = {
-  countPerFriend: 3, // 友達1人が作れる数
   name: 20,
   style: 600,
   topic: 100,

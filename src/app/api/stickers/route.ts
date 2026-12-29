@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { stickerLimits } from "@/app/_types/Sticker";
 import { errorResponse } from "@/lib/apiError";
-import { denyIfTooMany, getViewerId } from "@/lib/auth";
+import { denyIfTooManyStickers, getViewerId } from "@/lib/auth";
 import { readSocial, updateSocial } from "@/lib/social";
 import { listStickers, stickerFolder } from "@/lib/stickers";
 
@@ -23,7 +23,7 @@ export const GET = async () => {
 
 // [POST] /api/stickers?name=名前 画像かGIFを、みんなで使えるステッカーとして登録する
 export const POST = async (req: Request) => {
-  const denied = await denyIfTooMany("image");
+  const denied = await denyIfTooManyStickers();
   if (denied) return denied;
   // 記事の本文に [ステッカー: 名前] の形で書くので、記号は除く
   const name = (new URL(req.url).searchParams.get("name") ?? "")

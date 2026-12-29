@@ -1,7 +1,7 @@
 import { imageFolder } from "@/lib/imageFile";
 import { findImages, isUploadedImage } from "@/lib/postImages";
 import { prisma } from "@/lib/prisma";
-import { updateSocial } from "@/lib/social";
+import { readSocial, updateSocial } from "@/lib/social";
 
 // 記事の画像を データベースに保存する
 const folder = imageFolder("images");
@@ -34,14 +34,22 @@ export const urlsOf = ({ content, coverImageURL }: PostImages) => [
   ...(isUploadedImage(coverImageURL) ? [coverImageURL] : []),
 ];
 
-// 変更や削除の前の記事にあった画像のうち、もうどの記事でも使っていないものを消す
+// 変更や削除の前の記事 (かコメント) にあった画像のうち、もうどこでも使っていないものを消す
 export const removeUnusedImages = async (before: PostImages) => {
+  const { comments, chats } = await readSocial();
+  // コメントやDMで使っている画像
+  const inTalk = new Set([
+    ...Object.values(comments).flatMap((list) => list.map((c) => c.image)),
+    ...Object.values(chats)
+      .flatMap((byUser) => Object.values(byUser))
+      .flatMap(({ messages }) => messages.map((m) => m.image)),
+  ]);
   const removed: string[] = [];
   for (const url of new Set(urlsOf(before))) {
     const used = await prisma.post.count({
       where: { OR: [{ content: { contains: url } }, { coverImageURL: url }] },
     });
-    if (used > 0) continue;
+    if (used > 0 || inTalk.has(url)) continue;
     await postImageFolder.remove(url.split("/").at(-1)!);
     removed.push(url);
   }

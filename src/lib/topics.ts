@@ -90,6 +90,7 @@ export const pickWords = (
 
 const maxTitleSimilarity = 0.5;
 const maxContentSimilarity = 0.35;
+const shortContent = 40;
 
 // 書いた記事が前の記事と被っていたら、被っている記事の題名か題材を返す
 export const findOverlap = (
@@ -97,6 +98,11 @@ export const findOverlap = (
   posts: PastPost[],
   recentTopics: string[],
 ): string | null => {
+  // 鳴き声だけのような短い記事は、どうしても似る。まったく同じときだけ被りとみなす
+  if (plain(post.content).length <= shortContent) {
+    const twin = posts.find((p) => plain(p.content) === plain(post.content));
+    return twin?.title ?? null;
+  }
   const topic = plain(post.topic);
   const same = posts.find(
     ({ title, content }) =>

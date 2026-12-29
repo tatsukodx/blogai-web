@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { userLimits } from "@/app/_types/User";
 import { aiErrorResponse, errorResponse, readJson } from "@/lib/apiError";
-import { denyIfTooMany, getSession, getViewerId, viewerIdOf } from "@/lib/auth";
+import { getSession, getViewerId, viewerIdOf } from "@/lib/auth";
 import {
   addMessages,
   clearChat,
@@ -68,8 +68,6 @@ export const POST = async (req: Request, { params }: Context) => {
     return errorResponse("画像を読み取れませんでした", 400);
   }
   const session = await getSession();
-  const denied = await denyIfTooMany("dm");
-  if (denied) return denied;
   if (!session) return errorResponse("ログインし直してください", 401);
   const viewerId = viewerIdOf(session);
   try {
