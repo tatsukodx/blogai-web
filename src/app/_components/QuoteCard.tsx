@@ -3,13 +3,18 @@ import Avatar from "@/app/_components/Avatar";
 import StickerImage from "@/app/_components/StickerImage";
 import type { Quote } from "@/app/_types/Post";
 
+type Props = {
+  quote: Quote;
+  fromPostId?: string; // 引用している記事のID。渡すと、飛んだ先に戻るボタンが出る
+};
+
 // 引用した記事やコメントを小さく見せる枠。押すと元の場所へ
-const QuoteCard: React.FC<{ quote: Quote }> = ({ quote }) => {
+const QuoteCard: React.FC<Props> = ({ quote, fromPostId }) => {
   const { comment } = quote; // 記事の引用なら undefined、消されたコメントなら null
   const author = comment?.author ?? quote.author;
   return (
     <Link
-      href={`/posts/${quote.id}${comment ? `#comment-${comment.id}` : ""}`}
+      href={`/posts/${quote.id}${fromPostId ? `?from=${fromPostId}` : ""}${comment ? `#comment-${comment.id}` : ""}`}
       aria-label={`引用元: ${comment ? `${author.name}のコメント` : quote.title}`}
       className="block w-full rounded-xl border border-line bg-ink/40 px-3 py-2.5 text-left text-fog transition hover:border-mute"
     >

@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import type { Post } from "@/app/_types/Post";
 import AuthorLine from "@/app/_components/AuthorLine";
+import BackToQuote from "@/app/_components/BackToQuote";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import Comments from "@/app/_components/Comments";
 import CoverImage from "@/app/_components/CoverImage";
@@ -30,6 +31,9 @@ const Page: React.FC = () => {
 
   return (
     <main>
+      <Suspense>
+        <BackToQuote />
+      </Suspense>
       <article className="space-y-3">
         <AuthorLine author={post.author} createdAt={post.createdAt} />
         <h1 className="text-2xl font-bold break-words">{post.title}</h1>
@@ -45,7 +49,7 @@ const Page: React.FC = () => {
           isFull
           className="leading-relaxed break-words whitespace-pre-wrap"
         />
-        {post.quote && <QuoteCard quote={post.quote} />}
+        {post.quote && <QuoteCard quote={post.quote} fromPostId={post.id} />}
         {post.dm && <DmCard dm={post.dm} />}
         {otherTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
