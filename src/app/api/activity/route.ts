@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
-import { finishAiPost } from "@/lib/addComments";
+import { addPastComments, continueTalk, finishAiPost } from "@/lib/addComments";
 import { activeUsers } from "@/lib/appear";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
@@ -8,13 +8,36 @@ import { pickDmSender, sendFirstDm } from "@/lib/dm";
 import { postAs } from "@/lib/postAs";
 import { shuffle } from "@/lib/shuffle";
 import { prisma } from "@/lib/prisma";
-import { readSocial, updateSocial } from "@/lib/social";
+import { readSocial, updateSocial, type Social } from "@/lib/social";
 
 const recentPosts = 20; // いいねが付きやすい、新しい記事の数
 export const dynamic = "force-dynamic";
 
 // 自動投稿の間隔。毎回3〜5分のどこかにする
 const nextInterval = () => (3 + Math.random() * 2) * 60 * 1000;
+
+// 過去の記事にコメントしに行く間隔。毎回15〜30分のどこかにする
+const nextPastInterval = () => (15 + Math.random() * 15) * 60 * 1000;
+const maxPastComments = 40; // これ以上コメントのある記事には、もう行かない
+const restTime = 3 * 60 * 60 * 1000; // 最近コメントが付いた記事は、しばらく休ませる
+
+// コメントしに行く過去の記事を、くじ引きで選ぶ。コメントの少ない記事ほど選ばれやすい
+const pickPastPost = <T extends { id: string }>(
+  posts: T[], // 新しい順
+  social: Social,
+  now: number,
+): T | undefined =>
+  posts
+    .slice(recentPosts)
+    .flatMap((post) => {
+      const comments = social.comments[post.id] ?? [];
+      const lastAt = Date.parse(comments.at(-1)?.createdAt ?? "") || 0;
+      if (comments.length >= maxPastComments || now - lastAt < restTime) {
+        return [];
+      }
+      return [{ post, order: Math.random() ** (1 + comments.length / 10) }];
+    })
+    .sort((a, b) => b.order - a.order)[0]?.post;
 
 // 次に書く人をくじ引きで選ぶ。続けて同じ人にならないよう、最近書いた人 (全体の半分) は休む
 // 合計の数で比べると、新しい人が追いつくまで、その人ばかりになってしまう
@@ -61,12 +84,12 @@ export const PUT = async (req: Request) => {
 export const POST = async () => {
   try {
     const posts = await prisma.post.findMany({
-      select: { id: true },
+      select: { id: true, title: true },
       orderBy: { createdAt: "desc" },
     });
 
     const viewerId = await getViewerId();
-    const { writer, dmSender } = await updateSocial((social) => {
+    const { writer, pastPost, dmSender } = await updateSocial((social) => {
       // 1. 記事やコメントに、3〜6件いいねする。新しい記事ほど付きやすい
       const targets = posts.flatMap(({ id }, i) => [
         {
@@ -112,8 +135,21 @@ export const POST = async () => {
         // 書く前に記録して、同時に2回投稿されるのを防ぐ
         social.nextPostAt = now + nextInterval();
       }
-      // 3. 今サイトを開いている人に、DMで話しかける人を決める
-      return { writer: next, dmSender: pickDmSender(social, viewerId, now) };
+      // 3. 投稿しない回なら、ときどき過去の記事にコメントしに行く
+      const canVisit =
+        social.autoPost &&
+        !next &&
+        activeUsers(social).length > 0 &&
+        now >= social.nextPastAt;
+      const past = canVisit ? pickPastPost(posts, social, now) : undefined;
+      if (past) social.nextPastAt = now + nextPastInterval();
+
+      // 4. 今サイトを開いている人に、DMで話しかける人を決める
+      return {
+        writer: next,
+        pastPost: past,
+        dmSender: pickDmSender(social, viewerId, now),
+      };
     });
 
     if (dmSender) after(() => sendFirstDm(viewerId, dmSender));
@@ -129,7 +165,22 @@ export const POST = async () => {
         console.warn("自動投稿:", e instanceof Error ? e.message : e);
       }
     }
-    return NextResponse.json({ newPost });
+
+    let pastComment: (typeof newPost & { commentId: string }) | null = null;
+    if (pastPost) {
+      try {
+        const since = new Date().toISOString();
+        const comment = await addPastComments(pastPost.id);
+        if (comment) pastComment = { ...pastPost, ...comment };
+        after(() => continueTalk(pastPost.id, since));
+      } catch (e) {
+        console.warn(
+          "過去の記事へのコメント:",
+          e instanceof Error ? e.message : e,
+        );
+      }
+    }
+    return NextResponse.json({ newPost, pastComment });
   } catch (e) {
     console.error(e);
     return errorResponse("ユーザーの活動に失敗しました", 500);

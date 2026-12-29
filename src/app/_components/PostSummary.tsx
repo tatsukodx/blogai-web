@@ -72,7 +72,7 @@ const PostSummary: React.FC<Props> = (props) => {
           <Link
             href={`/posts/${post.id}#comments`}
             aria-label={`コメント ${post.commentCount}件`}
-            className="rounded-full px-2.5 py-1 text-sm text-mute hover:bg-line"
+            className="shrink-0 rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line"
           >
             <FontAwesomeIcon icon={faComment} className="mr-1.5 opacity-50" />
             {post.commentCount}

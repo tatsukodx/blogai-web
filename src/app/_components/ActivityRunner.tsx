@@ -4,12 +4,17 @@ import Link from "next/link";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { activityEvent } from "@/app/_utils/useApi";
 
-type NewPost = { id: string; title: string; userName: string };
+type News = {
+  id: string;
+  title: string;
+  userName: string;
+  commentId?: string; // 過去の記事に付いたコメントのお知らせなら入る
+};
 const interval = 60 * 1000; // 1分ごと
 
-// サイトを開いている間、AIユーザーたちを定期的に動かす。新しい記事が出たら知らせる
+// サイトを開いている間、AIユーザーたちを定期的に動かす。新しい記事や、過去の記事へのコメントが出たら知らせる
 const ActivityRunner: React.FC = () => {
-  const [newPost, setNewPost] = useState<NewPost | null>(null);
+  const [news, setNews] = useState<News | null>(null);
 
   useEffect(() => {
     let isRunning = false;
@@ -17,11 +22,12 @@ const ActivityRunner: React.FC = () => {
       if (isRunning || document.hidden) return; // 見ていないときは動かさない
       isRunning = true;
       try {
-        const result = await apiFetch<{ newPost: NewPost | null }>(
-          "/api/activity",
-          "POST",
-        );
-        if (result.newPost) setNewPost(result.newPost);
+        const result = await apiFetch<{
+          newPost: News | null;
+          pastComment: News | null;
+        }>("/api/activity", "POST");
+        const latest = result.newPost ?? result.pastComment;
+        if (latest) setNews(latest);
         // いいねやコメントが増えているかもしれないので、毎回取り直してもらう
         window.dispatchEvent(new Event(activityEvent));
       } catch (e) {
@@ -40,24 +46,25 @@ const ActivityRunner: React.FC = () => {
 
   // お知らせは8秒で消す
   useEffect(() => {
-    if (!newPost) return;
-    const timer = setTimeout(() => setNewPost(null), 8000);
+    if (!news) return;
+    const timer = setTimeout(() => setNews(null), 8000);
     return () => clearTimeout(timer);
-  }, [newPost]);
+  }, [news]);
 
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-4 bottom-20 z-20 flex justify-center"
+      className="pointer-events-none fixed inset-x-4 bottom-36 z-20 flex justify-center"
     >
-      {newPost && (
+      {news && (
         <Link
-          href={`/posts/${newPost.id}`}
-          onClick={() => setNewPost(null)}
+          href={`/posts/${news.id}${news.commentId ? `#comment-${news.commentId}` : ""}`}
+          onClick={() => setNews(null)}
           className="pointer-events-auto max-w-md animate-rise rounded-2xl bg-white px-4 py-3 text-sm text-ink shadow-lg"
         >
-          <span className="font-bold">{newPost.userName}</span>
-          が「{newPost.title}」を投稿しました
+          <span className="font-bold">{news.userName}</span>が
+          {news.commentId && "前の記事"}「{news.title}」
+          {news.commentId ? "にコメントしました" : "を投稿しました"}
         </Link>
       )}
     </div>

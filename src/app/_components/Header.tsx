@@ -1,48 +1,22 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import NoticeBell from "@/app/_components/NoticeBell";
 import { useSession } from "@/app/_components/SessionProvider";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faFish, faRightFromBracket } from "@fortawesome/free-solid-svg-icons";
+import { faFish, faGear } from "@fortawesome/free-solid-svg-icons";
 
-const ownerLinks = [
-  { href: "/users", label: "ユーザー" },
-  { href: "/dm", label: "DM" },
-  { href: "/about", label: "自分" },
-  { href: "/admin", label: "管理" },
-];
-const friendLinks = [
-  { href: "/users", label: "ユーザー" },
-  { href: "/dm", label: "DM" },
-  { href: "/about", label: "管理人" },
-];
+const settingPages = ["/settings", "/users", "/admin"];
 
+// 画面の上にいつも出ている、ロゴと通知と設定
 const Header: React.FC = () => {
   const pathname = usePathname();
-  const router = useRouter();
   const session = useSession();
-
-  const logout = async () => {
-    await fetch("/api/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh(); // 画面が覚えているログインの状態を消す
-  };
-
-  const links =
-    session?.role === "owner"
-      ? ownerLinks
-      : [...friendLinks, { href: `/friends/${session?.id}`, label: "自分" }];
+  const isSetting = settingPages.some((page) => pathname.startsWith(page));
   return (
-    <header className="bg-ink py-2.5">
-      <div
-        className={cn(
-          "mx-4 max-w-2xl md:mx-auto",
-          "flex items-center justify-between gap-2",
-          "font-bold whitespace-nowrap text-white",
-        )}
-      >
+    <header className="sticky top-0 z-30 bg-ink/90 backdrop-blur-md">
+      <div className="mx-4 flex h-14 max-w-2xl items-center justify-between gap-2 font-bold whitespace-nowrap text-white md:mx-auto">
         <Link
           href="/"
           aria-label="BlogaI (ブローガル) トップへ"
@@ -50,38 +24,30 @@ const Header: React.FC = () => {
         >
           <FontAwesomeIcon
             icon={faFish}
-            className="mr-2 text-xl text-fog transition group-hover:translate-x-1 max-[379px]:hidden"
+            className="mr-2 text-xl text-fog transition group-hover:translate-x-1"
           />
           {/* 最後は小文字のエルではなく大文字のアイ。「Blog + aI」とも読める */}
           Blog<span className="text-pink-400">a</span>
           <span className="text-accent">I</span>
         </Link>
         {session && (
-          <nav className="flex items-center gap-x-2.5 text-sm max-[379px]:gap-x-2 max-[379px]:text-[13px] sm:gap-x-5 sm:text-base">
-            {links.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  "underline-offset-8 hover:underline",
-                  pathname.startsWith(href) &&
-                    "underline decoration-accent decoration-2",
-                )}
-              >
-                {label}
-              </Link>
-            ))}
+          <div className="-mr-2 flex items-center gap-1">
             <NoticeBell />
-            <button
-              type="button"
-              aria-label="ログアウト"
-              title="ログアウト"
-              onClick={logout}
-              className="cursor-pointer text-mute hover:text-fog"
+            <Link
+              href="/settings"
+              aria-label="設定"
+              title="設定"
+              className={cn(
+                "group flex size-10 items-center justify-center rounded-full text-xl hover:bg-panel hover:text-fog",
+                isSetting ? "text-accent" : "text-mute",
+              )}
             >
-              <FontAwesomeIcon icon={faRightFromBracket} />
-            </button>
-          </nav>
+              <FontAwesomeIcon
+                icon={faGear}
+                className="transition duration-500 group-hover:rotate-90"
+              />
+            </Link>
+          </div>
         )}
       </div>
     </header>

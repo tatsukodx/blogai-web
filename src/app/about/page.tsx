@@ -15,9 +15,14 @@ const ownerIcons = ["owner", ...userIcons] as const;
 
 // 自分 (管理人) のプロフィール画面
 const Page: React.FC = () => {
-  const { data: profile, setData, error } = useApi<Profile>("/api/profile");
+  const {
+    data: profile,
+    setData,
+    error,
+  } = useApi<Profile>("/api/profile", true, true);
   const { data: allPosts, error: postsError } = useApi<Post[]>(
     "/api/posts",
+    true,
     true,
   );
   const isOwner = useIsOwner();

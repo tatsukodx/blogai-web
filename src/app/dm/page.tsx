@@ -20,7 +20,7 @@ const lastKind = ({ image, sticker }: Message) => {
 };
 
 const DmPage: React.FC = () => {
-  const { data, setData, error } = useApi<DmList>("/api/dm", true);
+  const { data, setData, error } = useApi<DmList>("/api/dm", true, true);
   const conversations = data?.conversations;
   // 記事やコメントの「DM」から来たときは、送る相手を選んでもらう
   const params = useSearchParams();

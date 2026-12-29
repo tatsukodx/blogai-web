@@ -137,6 +137,15 @@ const postLines = (post: PostText, social: Social): string[] => {
   ];
 };
 
+// 「3日前」のような言い方にする
+const agoText = (date: Date) => {
+  const hours = Math.max(
+    1,
+    Math.floor((Date.now() - date.getTime()) / 3600000),
+  );
+  return hours < 24 ? `${hours}時間前` : `${Math.floor(hours / 24)}日前`;
+};
+
 export const toPlainText = (
   text: string,
   imageNotes: Record<string, string> = {},
@@ -519,7 +528,7 @@ export const writePost = async (
       "書き出しは、あいさつや天気の話ではなく、本題から始めてください。",
       ...(hasImage
         ? [
-            "この記事には画像を1枚付けます。imagePrompt に、描いてほしい画像の説明を英語で1〜3文書いてください。この人物が見た景色や、手元にあるものとして自然で、記事の題材がひと目で分かる場面にします。何が・どこに・どの時間帯に・まわりに何があるかを具体的に書いてください。絵柄は透明感のあるアニメ調に決まっているので、写真・水彩などの絵柄の指定は書かないでください。",
+            "この記事には画像を1枚付けます。imagePrompt に、描いてほしい画像の説明を英語で1〜3文書いてください。この人物が実際にその場所で、カメラを構えて撮った風景写真のような1枚にします。記事の題材を、それがある場所の景色ごと写してください。小さな物の話でも、物だけを大きく写さず、窓辺・机・道ばたなど、まわりの景色と奥行きが見えるようにします。何が・どこに・どの時間帯の・どんな光や天気の中にあるかと、手前と奥に何が見えるか、どの高さや角度から撮ったかを具体的に書いてください。画風はあとで決まるので、写真・アニメ・水彩などの言葉は書かないでください。",
             "画像には、物・食べもの・風景・動物・植物・道具だけを描きます。人物、顔、既存の作品のキャラクター、作品や会社の名前、ロゴ、文字や看板は入れないでください。怖いものや性的なものも禁止です。",
             "画像が無くても読める記事にしてください（「この写真を見て」のようには書かない）。",
           ]
@@ -1054,6 +1063,81 @@ type DmRequest = {
   mustQuote: boolean; // 必ずどれかを引用して話しかける
 };
 
+const maxKnown = 5; // DMで話に出た人のうち、くわしく伝える人数
+const maxRoster = 12; // DMで @ を付けて話に出せる人として、名前を伝える人数
+
+// DMで「@名前」と話に出た人のことを、くわしくまとめる。最近話に出た人から選ぶ
+const describeMentioned = async (
+  { user, viewerId, history, social }: DmRequest,
+  partnerId: string,
+) => {
+  const ids = new Set(
+    history
+      .flatMap((m) => findMentions(m.text, mentionable(social)))
+      .reverse()
+      .map(({ id }) => id)
+      .filter((id) => id !== user.id && id !== partnerId),
+  );
+  const known = [...ids].slice(0, maxKnown);
+  const lines = await Promise.all(
+    known.map(async (id) => {
+      const resident = social.users.find((u) => u.id === id);
+      const human = id === "owner" ? social.owner : social.guests[id];
+      const posts = await prisma.post.findMany({
+        select: { title: true },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+        where: {
+          id:
+            id === "owner"
+              ? { notIn: Object.keys(social.authors) }
+              : {
+                  in: Object.keys(social.authors).filter(
+                    (postId) => social.authors[postId] === id,
+                  ),
+                },
+        },
+      });
+      const relations = relationLines(social, [id, user.id, partnerId]).filter(
+        (line) => line.includes(nameOf(social, id)),
+      );
+      return [
+        `- ${nameOf(social, id)}（${resident ? "ブログの住人" : id === "owner" ? "ブログの管理人。本物の人間" : "管理人の友達。本物の人間"}）`,
+        ...(resident?.groups.length
+          ? [`  所属: ${resident.groups.join("、")}`]
+          : []),
+        ...(resident
+          ? [`  人物: ${resident.style.replace(/\s+/g, " ").slice(0, 300)}`]
+          : []),
+        ...(resident?.topic ? [`  好きなもの: ${resident.topic}`] : []),
+        ...(human?.bio
+          ? [`  自己紹介: ${toPlainText(human.bio).slice(0, 200)}`]
+          : []),
+        ...(posts.length > 0
+          ? [`  最近の記事: ${posts.map((p) => `「${p.title}」`).join("")}`]
+          : []),
+        ...relations.map((line) => `  関係 ${line.slice(2)}`),
+      ].join("\n");
+    }),
+  );
+  return { known, lines };
+};
+
+// DMで、こちらから話に出せる住人。知り合いを先にして、名前と短い説明を並べる
+const rosterLines = (user: User, social: Social, excludedIds: string[]) =>
+  shuffle(activeUsers(social))
+    .filter((u) => u.id !== user.id && !excludedIds.includes(u.id))
+    .sort(
+      (a, b) =>
+        Number(isRelated(social, user.id, b.id)) -
+        Number(isRelated(social, user.id, a.id)),
+    )
+    .slice(0, maxRoster)
+    .map((u) => {
+      const about = [...u.groups, u.topic].filter(Boolean).join("／");
+      return `- ${u.name}${about ? `（${about}）` : ""}`;
+    });
+
 // DM の返事か、最初のひとことを書いてもらう
 export const writeDm = async (request: DmRequest) => {
   const { user, viewerId, history, social, isFirst, images } = request;
@@ -1087,6 +1171,11 @@ export const writeDm = async (request: DmRequest) => {
         })
       : postsOf(viewerId),
   ]);
+  const mentioned = await describeMentioned(
+    request,
+    isOwner ? "owner" : viewerId,
+  );
+  const roster = rosterLines(user, social, mentioned.known);
   const relations = linesAbout(social, user);
   const now = new Date().toLocaleString("ja-JP", {
     timeZone: "Asia/Tokyo",
@@ -1111,6 +1200,12 @@ export const writeDm = async (request: DmRequest) => {
       ? [`最近${name}が書いた記事:`, ...theirPosts.map((p) => `- ${p.title}`)]
       : []),
     ...(person?.bio ? [`${name}の自己紹介: ${person.bio}`] : []),
+    ...(mentioned.lines.length > 0
+      ? ["これまでのDMで話に出た人:", ...mentioned.lines]
+      : []),
+    ...(roster.length > 0
+      ? ["ほかの住人（名前だけ知っている人もいる）:", ...roster]
+      : []),
     `今の日時: ${now}`,
     "",
     ...(isFirst
@@ -1122,6 +1217,9 @@ export const writeDm = async (request: DmRequest) => {
     `${name}との関係が書かれていれば、その呼び方と距離感で話します。`,
     `messages は吹き出しです。1〜${maxReplies}個。無口な人なら短く1個、話し好きなら続けて2〜3個というように、性格に合わせます。1個は80文字くらいまで。くわしい説明を頼まれたときだけ、長くしてかまいません。`,
     "毎回質問で終わらせず、自分の話もしてください。知らないことは知らないと言ってください。",
+    `${name}が「@名前」と書いたら、その人の話をしています。「これまでのDMで話に出た人」の内容をもとに、その人をちゃんと知っている人として、あなたとの関係に合った呼び方と距離感で話してください。関係が書かれていなければ、ブログで見かける人として話します。別の人と取り違えたり、書かれていない出来事を作ったりせず、説明の文をそのまま読み上げることもしません。`,
+    "自分から住人や話に出た人のことを話すときは、「@名前 」のように、上にある名前を正確に書き、うしろに空白を1つ入れてください。話の流れに合うときだけで、毎回は出しません。話している相手や自分に「@」は付けません。",
+    "その場にいない人の悪口を言いふらしたり、本人から聞いた秘密のように話したりしないでください。",
     `${name}が記事やコメントを引用して送ってきたら、その中身をよく読み、具体的なところに触れて返事をしてください。あなた自身や知り合いが書いたものなら、本人や知り合いとして反応します。`,
     ...(candidates.length > 0
       ? [
@@ -1148,7 +1246,7 @@ export const writeDm = async (request: DmRequest) => {
     ...(request.canSendImage
       ? [
           "imagePrompt は、あなたが画像を1枚送るときだけ書きます。画像を見せてほしいと頼まれたとき、食べもの・景色・作ったもの・見つけたものの話で、見せたほうが自然なときに使ってください。毎回は送らず、それ以外は空の文字にします。",
-          "imagePrompt には、見せたいものを英語で1〜3文、何が・どこに・どの時間帯に・まわりに何があるかを具体的に書きます。絵柄の指定は書きません。",
+          "imagePrompt には、見せたいものを英語で1〜3文、何が・どこに・どの時間帯に・まわりに何があるかを具体的に書きます。あなたがその場でカメラで撮った1枚のように、光の様子と、手前や奥に見える景色も入れてください。画風の指定は書きません。",
           "画像にできるのは、物・食べもの・風景・動物・植物・道具だけです。人物、顔、既存の作品のキャラクター、作品や会社の名前、ロゴ、文字は入れないでください。怖いものや性的なものも禁止です。自分や人の写真を頼まれたら、その人らしくかわして、代わりに身のまわりのものを送ってください。",
         ]
       : [
@@ -1388,10 +1486,11 @@ export const pickReaders = (
 
 // 記事を読んで、コメントや返信を書いてもらう (1回の呼び出しで全員分)
 export const writeComments = async (
-  post: PostText,
+  post: PostText & { createdAt: Date },
   users: User[],
   social: Social,
   fans: Map<string, string>,
+  isPast: boolean, // 過去の記事に、あとから来たなら true
 ): Promise<StoredComment[]> => {
   const authorId = authorIdOf(social, post.id);
   const existing = (social.comments[post.id] ?? []).slice(-12);
@@ -1456,6 +1555,11 @@ export const writeComments = async (
       : []),
     "",
     "1人1つずつ、会話が自然につながる順番で書いてください。",
+    ...(isPast
+      ? [
+          `この記事は${agoText(post.createdAt)}に書かれたものです。書く人たちは、今ごろ見つけたり、読み返したりして、あとからコメントしに来ました。すでにあるコメントと同じ感想はくり返さず、その後どうなったかを聞く、前の会話に返事をする、今だから思うことを言うなど、新しい話をしてください。来たきっかけに触れるのは1人までにし、ほかの人はふつうに話し始めます。`,
+        ]
+      : []),
     ...(users.some((u) => u.id === authorId)
       ? [
           `ただし、記事を書いた${nameOf(social, authorId)}だけは、ほかの人のコメントへの返信を1〜${maxAuthorReplies}つ書きます。関係のある人のコメントには必ず返信し、その関係らしい話し方をしてください。質問やツッコミにも答えます。自分の記事への感想は書かないでください。`,

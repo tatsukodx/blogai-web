@@ -41,6 +41,7 @@ const findPost = async (postId: string) => {
     title: true,
     content: true,
     coverImageURL: true,
+    createdAt: true,
   } as const;
   const post = await prisma.post.findUnique({ where: { id: postId }, select });
   if (!post) throw new GeminiError("投稿記事が見つかりませんでした", 404);
@@ -94,6 +95,7 @@ const run = async (
   postId: string,
   count: number,
   callsFans: boolean,
+  isPast: boolean,
 ): Promise<Social> => {
   const post = await findPost(postId);
   await noteImages(post);
@@ -105,7 +107,7 @@ const run = async (
   if (readers.length === 0) {
     throw new GeminiError("コメントできるユーザーがいません", 400);
   }
-  const added = await writeComments(post, readers, social, fans);
+  const added = await writeComments(post, readers, social, fans, isPast);
   return updateSocial((latest) => {
     latest.comments[postId] = [...(latest.comments[postId] ?? []), ...added];
     return latest;
@@ -115,14 +117,16 @@ const run = async (
 // ユーザーたちにコメントを書いてもらい、保存する
 // 書いている途中にもう一度呼ばれたら、同じ結果を待つ
 // callsFans が true なら、記事の内容と関係のある人も呼んでくる
+// isPast が true なら、過去の記事を読みに来た人として書く
 export const addComments = (
   postId: string,
   count: number,
   callsFans = true,
+  isPast = false,
 ): Promise<Social> => {
   const current = writing.get(postId);
   if (current) return current;
-  const request = run(postId, count, callsFans).finally(() =>
+  const request = run(postId, count, callsFans, isPast).finally(() =>
     writing.delete(postId),
   );
   writing.set(postId, request);
@@ -143,13 +147,32 @@ const countCalled = async (postId: string): Promise<number> => {
   return Math.min(called.length, maxCalled);
 };
 
-// 投稿された直後に、裏でコメントを付けておく。人数は2〜5人でランダム
+const minFirstComments = 7; // 投稿された直後に、最低でも付けるコメントの数
+const maxFirstTries = 3; // 足りないときや失敗したときに、頼み直すのもふくめた回数
+
+// 新しい記事に来る人数。最低の数から、2人多いところまででランダム
+export const firstReaders = () =>
+  minFirstComments + Math.floor(Math.random() * 3);
+
+// 投稿された直後に、裏でコメントを付けておく。最低の数に足りなければ、足りない分を頼み直す
 // 失敗しても投稿には影響しない (記事を開いたときに、もう一度頼む)
 export const addFirstComments = async (postId: string): Promise<void> => {
   try {
-    const random = 2 + Math.floor(Math.random() * 4);
     const since = new Date().toISOString();
-    await addComments(postId, Math.max(random, await countCalled(postId)));
+    for (let i = 0; i < maxFirstTries; i++) {
+      const done = (await readSocial()).comments[postId]?.length ?? 0;
+      if (done >= minFirstComments) break;
+      try {
+        await (done === 0
+          ? addComments(
+              postId,
+              Math.max(firstReaders(), await countCalled(postId)),
+            )
+          : addComments(postId, minFirstComments - done, false));
+      } catch (e) {
+        console.warn("最初のコメント:", e instanceof Error ? e.message : e);
+      }
+    }
     await continueTalk(postId, since);
   } catch (e) {
     console.warn("最初のコメント:", e instanceof Error ? e.message : e);
@@ -247,6 +270,24 @@ export const continueTalk = async (
   } catch (e) {
     console.warn("会話の続き:", e instanceof Error ? e.message : e);
   }
+};
+
+// 過去の記事に、1〜3人がコメントしに行く。最初に書いた人のコメントを返す
+export const addPastComments = async (
+  postId: string,
+): Promise<{ commentId: string; userName: string } | null> => {
+  const before = (await readSocial()).comments[postId]?.map((c) => c.id) ?? [];
+  const count = 1 + Math.floor(Math.random() * 3);
+  const social = await addComments(postId, count, false, true);
+  const first = social.comments[postId]?.find(
+    (c) =>
+      !before.includes(c.id) &&
+      c.userId !== authorIdOf(social, postId) &&
+      social.users.some((u) => u.id === c.userId),
+  );
+  return first
+    ? { commentId: first.id, userName: commenterName(social, first) }
+    : null;
 };
 
 // AIが記事を書いたあとの仕事。コメントを付け、題材の補充と画像の片づけもしておく

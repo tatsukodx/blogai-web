@@ -15,6 +15,8 @@ type Props = Omit<React.ComponentProps<"textarea">, "value" | "onChange"> & {
   onValueChange: (value: string) => void;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>; // 外からカーソルの位置を知りたいとき用
   withHashtags?: boolean; // 「#」の候補も出すか
+  opensUp?: boolean; // 候補を入力欄の上に出すか (画面の下にある入力欄用)
+  areaClassName?: string; // 入力欄を包む枠の見た目
 };
 
 type Candidate = {
@@ -31,6 +33,8 @@ const MentionTextarea: React.FC<Props> = (props) => {
     onValueChange,
     inputRef,
     withHashtags,
+    opensUp,
+    areaClassName,
     className,
     onKeyDown,
     ...rest
@@ -149,7 +153,7 @@ const MentionTextarea: React.FC<Props> = (props) => {
   return (
     <div
       ref={areaRef}
-      className="relative"
+      className={cn("relative", areaClassName)}
       onBlur={(e) => {
         // 検索欄へ移っただけなら閉じない
         if (!areaRef.current?.contains(e.relatedTarget)) close();
@@ -172,7 +176,15 @@ const MentionTextarea: React.FC<Props> = (props) => {
         className={cn(textInput, className)}
       />
       {isOpen && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-xl border border-line bg-panel p-1 shadow-lg">
+        <div
+          className={cn(
+            "absolute z-30 rounded-xl border border-line bg-panel p-1 shadow-lg",
+            // 画面の下の入力欄は細いので、候補は画面の幅に合わせて広げる
+            opensUp
+              ? "right-0 bottom-full mb-2 w-80 max-w-[calc(100vw-6rem)]"
+              : "inset-x-0 top-full mt-1",
+          )}
+        >
           {typing?.mark === "@" && (
             <input
               type="search"

@@ -8,11 +8,18 @@ import {
 import { activeUsers } from "@/lib/appear";
 import { postImageFolder, readForAi } from "@/lib/cleanImages";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
+import { findMentions } from "@/lib/mentions";
 import { prisma } from "@/lib/prisma";
 import { loadQuotes } from "@/lib/quotes";
 import { shuffle } from "@/lib/shuffle";
 import { toStickerView } from "@/lib/stickers";
-import { updateSocial, readSocial, type Chat, type Social } from "@/lib/social";
+import {
+  mentionable,
+  readSocial,
+  updateSocial,
+  type Chat,
+  type Social,
+} from "@/lib/social";
 
 // DM (1対1のやりとり)。人 (管理人か友達) ごとに分けて保存し、ほかの人には見せない
 
@@ -57,6 +64,7 @@ export const toMessageViews = async (
   return messages.map(({ quote, sticker, ...message }) => ({
     ...message,
     ...toStickerView(social, sticker),
+    mentions: findMentions(message.text, mentionable(social)),
     ...(quote && { quote: toQuote(quote) }),
   }));
 };

@@ -31,4 +31,11 @@ export type Notice = {
   createdAt: string;
   isNew: boolean;
 };
-export type NoticeList = { unread: number; notices: Notice[] };
+// まだ見ていない数。いいねは人数、コメントには返信・引用・@での呼びかけもふくむ
+export type NoticeCounts = { like: number; comment: number; dm: number };
+export type NoticeList = {
+  unread: number;
+  counts: NoticeCounts;
+  unreadDms: number; // まだ読んでいないDMの相手の数
+  notices: Notice[];
+};

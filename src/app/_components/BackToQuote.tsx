@@ -32,7 +32,7 @@ const BackToQuote: React.FC = () => {
   // もとの記事や相手が消されていたら出さない
   if (!label) return null;
   return (
-    <div className="sticky top-2 z-20 mb-4 flex">
+    <div className="sticky top-16 z-20 mb-4 flex">
       <Link
         href={from}
         className={cn(subButton, "max-w-full min-w-0 shadow-lg")}

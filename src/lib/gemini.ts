@@ -107,7 +107,7 @@ export const generateJson = async (
 
   const hasImages = images.length > 0;
   const [first, ...others] = hasImages ? imageModels : models;
-  const timeout = hasImages ? 40_000 : 20_000; // この時間 (ミリ秒) で打ち切る
+  const timeout = hasImages ? 40_000 : 30_000; // この時間 (ミリ秒) で打ち切る
   let response = await callModel(first, apiKey, body, timeout);
   for (const model of others) {
     // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害

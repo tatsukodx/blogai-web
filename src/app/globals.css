@@ -8,10 +8,16 @@
   --color-fog: #f2f0f8; /* 文字 */
   --color-mute: #aca6c2; /* 控えめな文字 */
   --color-accent: #ffd84d; /* 目立たせるボタン */
+  --color-alert: #f0284a; /* 新着の数 */
+
+  /* 少し行きすぎてから戻る動き */
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
 
   --animate-rise: rise 0.5s ease-out backwards;
   --animate-pop: pop 0.45s ease-out;
   --animate-bump: bump 0.35s ease-out;
+  --animate-hop: hop 0.45s ease-out;
+  --animate-bubble-in: bubble-in 0.4s var(--ease-spring);
   --animate-bob: bob 3s ease-in-out infinite;
   --animate-tail: tail 0.7s ease-in-out infinite;
   --animate-bubble: bubble 7s ease-in infinite;
@@ -29,6 +35,22 @@
   @keyframes pop {
     40% {
       transform: scale(1.5) rotate(-12deg);
+    }
+  }
+  /* 選んだタブのアイコンがはねる */
+  @keyframes hop {
+    35% {
+      transform: translateY(-6px) rotate(-8deg);
+    }
+    70% {
+      transform: translateY(1px);
+    }
+  }
+  /* 通知のふきだしが、ベルの下からふくらむ */
+  @keyframes bubble-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.6);
     }
   }
   /* 数字が増えたとき */

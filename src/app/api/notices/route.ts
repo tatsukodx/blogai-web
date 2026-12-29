@@ -47,11 +47,23 @@ export const GET = async (req: Request) => {
         ];
       },
     );
-    const unread =
-      list.filter((n) => n.createdAt > readAt).length +
-      dms.filter((n) => n.isNew).length;
+    const newNotices = list.filter((n) => n.createdAt > readAt);
+    const newLikes = newNotices.filter((n) => n.kind === "like");
+    const newDms = dms.filter((n) => n.isNew).length;
+    const summary = {
+      unread: newNotices.length + newDms,
+      counts: {
+        like: newLikes.reduce((sum, n) => sum + n.actorIds.length, 0),
+        comment: newNotices.length - newLikes.length,
+        dm: newDms,
+      },
+      unreadDms: dms.length,
+    };
     if (new URL(req.url).searchParams.get("only") === "count") {
-      return NextResponse.json({ unread, notices: [] } satisfies NoticeList);
+      return NextResponse.json({
+        ...summary,
+        notices: [],
+      } satisfies NoticeList);
     }
 
     const posts = await prisma.post.findMany({
@@ -85,7 +97,7 @@ export const GET = async (req: Request) => {
     const all = [...dms, ...notices].sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     );
-    return NextResponse.json({ unread, notices: all } satisfies NoticeList);
+    return NextResponse.json({ ...summary, notices: all } satisfies NoticeList);
   } catch (e) {
     console.error(e);
     return errorResponse("通知の取得に失敗しました", 500);

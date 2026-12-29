@@ -6,13 +6,14 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 
 const model = "@cf/black-forest-labs/flux-1-schnell";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
+// カメラで撮ったような構図と、写実寄りの質感に、アニメ映画の背景のような透明感を足す
 const style = [
-  "Clean modern Japanese anime background illustration",
-  "airy and translucent atmosphere, bright soft daylight, gentle bloom and lens glow",
-  "clear pale blue sky tones, light cyan and white palette with small vivid accents",
-  "crisp thin lines, smooth cel shading with soft gradients, glassy highlights and reflections",
-  "fresh, youthful, lots of open space, high detail, wide composition with the subject in the center",
-].join(", ");
+  "Framed like a real photograph taken with a 35mm lens, natural perspective and depth of field",
+  "realistic materials, fine textures, physically accurate light and shadow",
+  "finished like a high-end anime film background: crystal clear translucent air, luminous sky, delicate reflections, gentle bloom, fresh clean colors",
+  "no outlines, no flat cel shading, no people, no text",
+].join(". ");
+const steps = 6; // 描きこみの回数 (最大8)。増やすと細かくなるが、1日に作れる枚数は減る
 
 // 1日に作る枚数の上限。key ごとに数える。決めなければ上限なし
 // (Cloudflare の無料枠を使い切った日は、作るのに失敗して文字だけになる)
@@ -63,8 +64,8 @@ export const makeImage = async (
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          prompt: `${style}. Scene: ${prompt.slice(0, 1000)}`,
-          steps: 4,
+          prompt: `${prompt.slice(0, 600)} ${style}.`, // 長すぎると後ろが切れるので、場面を先に書く
+          steps,
         }),
         signal: AbortSignal.timeout(timeout),
       },

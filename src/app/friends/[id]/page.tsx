@@ -33,10 +33,11 @@ const Page: React.FC = () => {
     data: guests,
     setData,
     error,
-  } = useApi<GuestProfile[]>("/api/guests");
+  } = useApi<GuestProfile[]>("/api/guests", true, true);
   const { data: users } = useApi<UserWithCount[]>("/api/users");
   const { data: allPosts, error: postsError } = useApi<Post[]>(
     "/api/posts",
+    true,
     true,
   );
   const [draft, setDraft] = useState<GuestProfile | null>(null); // null は編集していない

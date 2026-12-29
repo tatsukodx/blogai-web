@@ -8,7 +8,6 @@ import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton } from "@/app/_components/styles";
 import type { GuestProfile, UserWithCount } from "@/app/_types/User";
-import { apiFetch } from "@/app/_utils/apiClient";
 import { groupHref, groupNames } from "@/lib/groups";
 import { profileHref } from "@/lib/mentions";
 import { useApi } from "@/app/_utils/useApi";
@@ -16,9 +15,6 @@ import { useApi } from "@/app/_utils/useApi";
 const Users: React.FC = () => {
   const { data: users, error } = useApi<UserWithCount[]>("/api/users", true);
   const { data: guests } = useApi<GuestProfile[]>("/api/guests", true);
-  const { data: settings, setData: setSettings } = useApi<{
-    autoPost: boolean;
-  }>("/api/activity");
 
   const isOwner = useIsOwner();
   const group = useSearchParams().get("group") ?? ""; // 空文字は「すべて」
@@ -26,16 +22,6 @@ const Users: React.FC = () => {
   const shownUsers = group
     ? users?.filter((u) => u.groups.includes(group))
     : users;
-
-  const changeAutoPost = async (autoPost: boolean) => {
-    setSettings({ autoPost }); // 先に見た目を変え、失敗したら元に戻す
-    try {
-      await apiFetch("/api/activity", "PUT", { autoPost });
-    } catch (e) {
-      console.error(e);
-      setSettings({ autoPost: !autoPost });
-    }
-  };
 
   return (
     <main>
@@ -45,18 +31,6 @@ const Users: React.FC = () => {
           ユーザーを増やす
         </Link>
       </div>
-
-      {isOwner && settings && (
-        <label className="mb-4 flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={settings.autoPost}
-            onChange={(e) => changeAutoPost(e.target.checked)}
-            className="size-4 accent-accent"
-          />
-          自動で投稿する（サイトを開いている間、3〜5分に1回）
-        </label>
-      )}
 
       {groups.length > 0 && (
         <nav aria-label="所属で絞り込む" className="mb-4 flex flex-wrap gap-2">

@@ -14,6 +14,8 @@ import {
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import Avatar from "@/app/_components/Avatar";
 import ImageButton from "@/app/_components/ImageButton";
+import MentionText from "@/app/_components/MentionText";
+import MentionTextarea from "@/app/_components/MentionTextarea";
 import QuoteCard from "@/app/_components/QuoteCard";
 import StickerImage from "@/app/_components/StickerImage";
 import StickerPicker, {
@@ -21,7 +23,7 @@ import StickerPicker, {
   StickerButton,
 } from "@/app/_components/StickerPicker";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
-import { primaryButton, subButton, textInput } from "@/app/_components/styles";
+import { primaryButton, subButton } from "@/app/_components/styles";
 import type { Quote } from "@/app/_types/Post";
 import type { StickerView } from "@/app/_types/Sticker";
 import { userLimits, type Author, type MessageView } from "@/app/_types/User";
@@ -180,8 +182,8 @@ const Chat: React.FC = () => {
   const isUnanswered = !isWaiting && messages.at(-1)?.isMine;
 
   return (
-    <main className="-mb-28 flex min-h-[calc(100dvh-4.5rem)] flex-col">
-      <div className="sticky top-0 z-10 -mx-1 flex items-center gap-3 bg-ink px-1 py-2">
+    <main className="-mb-36 flex min-h-[calc(100dvh-4.5rem)] flex-col">
+      <div className="sticky top-14 z-10 -mx-1 flex items-center gap-3 bg-ink px-1 py-2">
         <Link href="/dm" aria-label="DMの一覧に戻る" className="p-2 text-mute">
           <FontAwesomeIcon icon={faChevronLeft} />
         </Link>
@@ -250,11 +252,14 @@ const Chat: React.FC = () => {
                   className={cn(
                     "max-w-[78%] rounded-2xl px-4 py-2 leading-relaxed break-words whitespace-pre-wrap",
                     message.isMine
-                      ? "rounded-br-sm bg-accent text-ink"
+                      ? "rounded-br-sm bg-accent text-ink [&_.mention]:text-ink! [&_.mention]:underline"
                       : "rounded-bl-sm bg-line",
                   )}
                 >
-                  {message.text}
+                  <MentionText
+                    text={message.text}
+                    mentions={message.mentions ?? []}
+                  />
                 </p>
               )}
               <time
@@ -347,13 +352,15 @@ const Chat: React.FC = () => {
           onUploaded={([uploaded]) => setImage(uploaded)}
           onError={setSendError}
         />
-        <textarea
+        <MentionTextarea
+          opensUp
+          areaClassName="min-w-0 flex-1"
           aria-label="メッセージ"
           rows={1}
           value={text}
           maxLength={userLimits.message}
           placeholder="メッセージ"
-          onChange={(e) => setText(e.target.value)}
+          onValueChange={setText}
           onKeyDown={(e) => {
             // Enter で送信、Shift + Enter で改行。変換中の Enter では送らない
             if (
@@ -365,10 +372,7 @@ const Chat: React.FC = () => {
               submit();
             }
           }}
-          className={cn(
-            textInput,
-            "field-sizing-content max-h-40 min-w-0 flex-1 resize-none",
-          )}
+          className="block field-sizing-content max-h-40 resize-none"
         />
         <button
           type="submit"

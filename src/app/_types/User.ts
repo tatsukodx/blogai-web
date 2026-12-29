@@ -129,6 +129,7 @@ export type Message = {
 export type MessageView = Omit<Message, "quote" | "sticker"> & {
   quote?: Quote | null;
   sticker?: StickerView | null;
+  mentions?: Mention[]; // 文の中で@で呼ばれている人
 };
 
 export type Conversation = {

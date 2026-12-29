@@ -13,6 +13,7 @@ const NewPostButton: React.FC = () => {
     !session ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/dm") ||
+    pathname === "/settings" ||
     pathname === "/users/new" ||
     pathname.endsWith("/edit");
   if (isHidden) return null;
@@ -20,7 +21,7 @@ const NewPostButton: React.FC = () => {
   return (
     <Link
       href="/admin/posts/new"
-      className="group fixed right-4 bottom-4 z-20 flex items-center gap-2 rounded-full bg-accent px-5 py-3.5 font-bold text-ink shadow-lg shadow-black/40 transition hover:-translate-y-1 hover:brightness-110 active:scale-95 sm:right-8 sm:bottom-8"
+      className="group fixed right-4 bottom-20 z-20 flex items-center gap-2 rounded-full bg-accent px-5 py-3.5 font-bold text-ink shadow-lg shadow-black/40 transition hover:-translate-y-1 hover:brightness-110 active:scale-95 sm:right-8 sm:bottom-24"
     >
       <FontAwesomeIcon
         icon={faPenNib}

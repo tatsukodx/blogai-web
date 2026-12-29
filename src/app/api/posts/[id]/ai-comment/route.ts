@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { addComments, continueTalk } from "@/lib/addComments";
+import { addComments, continueTalk, firstReaders } from "@/lib/addComments";
 import { denyUnlessOwner } from "@/lib/auth";
 import { aiErrorResponse, errorResponse } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ id: string }> };
 
-const readersPerRequest = 4;
+const readersPerRequest = 4; // 「もっと」と頼まれたとき。1つもない記事には、もっと大勢で来る
 
 // [GET] /api/posts/[id]/ai-comment コメントの一覧
 export const GET = async (_req: Request, { params }: Context) => {
@@ -31,7 +31,11 @@ export const POST = async (_req: Request, { params }: Context) => {
   const { id } = await params;
   try {
     const since = new Date().toISOString();
-    const social = await addComments(id, readersPerRequest);
+    const isFirst = !(await readSocial()).comments[id]?.length;
+    const social = await addComments(
+      id,
+      isFirst ? firstReaders() : readersPerRequest,
+    );
     after(() => continueTalk(id, since));
     return NextResponse.json(toComments(social, id, "me"));
   } catch (e) {

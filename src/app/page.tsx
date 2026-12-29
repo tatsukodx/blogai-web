@@ -9,7 +9,7 @@ import { hashtagHref } from "@/lib/hashtags";
 import { useApi } from "@/app/_utils/useApi";
 
 const Home: React.FC = () => {
-  const { data: posts, error } = useApi<Post[]>("/api/posts", true);
+  const { data: posts, error } = useApi<Post[]>("/api/posts", true, true);
   const router = useRouter();
   const tag = useSearchParams().get("tag") ?? ""; // 空文字は「すべて」
 
@@ -29,7 +29,7 @@ const Home: React.FC = () => {
       <Aquarium posts={posts} />
       <div
         id="posts"
-        className="mb-3 flex scroll-mt-4 items-center justify-between gap-3"
+        className="mb-3 flex scroll-mt-18 items-center justify-between gap-3"
       >
         <h1 className="min-w-0 truncate text-2xl font-bold">
           {tag ? `#${tag}` : "みんなの投稿"}

@@ -67,6 +67,7 @@ export type Social = {
   stickers: StoredSticker[]; // みんなが登録したステッカー (古い順)
   autoPost: boolean;
   nextPostAt: number; // 次に自動投稿をする時刻
+  nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
 };
 
@@ -103,6 +104,7 @@ const initialSocial = (): Social => ({
   stickers: [],
   autoPost: true,
   nextPostAt: 0,
+  nextPastAt: 0,
   madeImages: [],
 });
 
