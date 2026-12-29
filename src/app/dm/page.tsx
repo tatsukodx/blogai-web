@@ -47,7 +47,7 @@ const DmPage: React.FC = () => {
       <ErrorMessage message={quoteError} />
       {quote && (
         <div className="mb-4">
-          <QuoteCard quote={quote} />
+          <QuoteCard quote={quote} from={`/dm?${params}`} />
         </div>
       )}
       <p className="mb-3 text-sm text-mute">

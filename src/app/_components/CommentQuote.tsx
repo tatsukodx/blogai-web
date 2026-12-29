@@ -15,7 +15,7 @@ const CommentQuote: React.FC<Props> = ({ quotedId, postId }) => {
   // 読み込み中も高さを取っておき、下のコメントが動かないようにする
   return (
     <div className="my-2 min-h-24">
-      {data && <QuoteCard quote={data} fromPostId={postId} />}
+      {data && <QuoteCard quote={data} from={`/posts/${postId}`} />}
     </div>
   );
 };

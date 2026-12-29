@@ -49,7 +49,9 @@ const Page: React.FC = () => {
           isFull
           className="leading-relaxed break-words whitespace-pre-wrap"
         />
-        {post.quote && <QuoteCard quote={post.quote} fromPostId={post.id} />}
+        {post.quote && (
+          <QuoteCard quote={post.quote} from={`/posts/${post.id}`} />
+        )}
         {post.dm && <DmCard dm={post.dm} />}
         {otherTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">

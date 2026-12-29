@@ -74,10 +74,21 @@ const Chat: React.FC = () => {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // メッセージが増えたら、いちばん下まで動かす
+  // 引用した先から戻ったとき (?at=) は、増えるまで、その引用の所を見せる
   const count = dm?.messages.length ?? 0;
+  const returnedTo = params.get("at");
+  const countAtReturn = useRef<number | null>(null);
   useEffect(() => {
+    if (count === 0) return;
+    const element =
+      returnedTo && document.getElementById(`message-${returnedTo}`);
+    countAtReturn.current ??= count;
+    if (element && countAtReturn.current === count && !isWaiting) {
+      element.scrollIntoView({ block: "center" });
+      return;
+    }
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [count, isWaiting, sendError]);
+  }, [count, isWaiting, sendError, returnedTo]);
 
   // 開いているので、届いたらすぐ既読にする
   const hasUnread = !!dm?.isUnread;
@@ -204,6 +215,7 @@ const Chat: React.FC = () => {
           {messages.map((message) => (
             <li
               key={message.id}
+              id={`message-${message.id}`}
               className={cn(
                 "flex animate-rise flex-wrap items-end gap-2",
                 message.isMine && "flex-row-reverse",
@@ -212,7 +224,10 @@ const Chat: React.FC = () => {
               {message.quote !== undefined && (
                 <div className="w-80 max-w-[85%] basis-auto">
                   {message.quote ? (
-                    <QuoteCard quote={message.quote} />
+                    <QuoteCard
+                      quote={message.quote}
+                      from={`/dm/${id}?at=${message.id}`}
+                    />
                   ) : (
                     <p className="rounded-xl border border-line px-3 py-2 text-sm text-mute">
                       引用した記事は削除されました
@@ -277,7 +292,7 @@ const Chat: React.FC = () => {
       >
         {quoteUrl && (
           <div className="relative w-full min-w-0">
-            {quote && <QuoteCard quote={quote} />}
+            {quote && <QuoteCard quote={quote} from={`/dm/${id}?${params}`} />}
             <ErrorMessage message={quoteError} />
             <button
               type="button"

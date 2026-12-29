@@ -58,7 +58,7 @@ const PostSummary: React.FC<Props> = (props) => {
       )}
       {post.quote && (
         <div className="mt-3">
-          <QuoteCard quote={post.quote} fromPostId={post.id} />
+          <QuoteCard quote={post.quote} from={`/posts/${post.id}`} />
         </div>
       )}
       <div className="mt-2 flex items-center gap-1">
