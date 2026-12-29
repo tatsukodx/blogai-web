@@ -7,20 +7,20 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
 // 前に書いた言葉ほど強く効くので、アニメ映画の背景だということを、場面より先に伝える
 const styleLead =
-  "A beautifully detailed background painting from a modern Japanese anime film, showing this scene:";
+  "A background painting from a modern Japanese slice-of-life anime film, framed like a casual snapshot someone took while standing there:";
 const style = [
-  // 透明感: 空気・光・映りこみ
-  "The air is crystal clear and luminous, soft shafts of light pass through it, gentle haze fades the distance, thin and glossy things glow with light shining through them and carry delicate reflections",
-  // 質感: 物ごとに描き分ける
-  "Each surface has its own distinct, tactile texture, painted with fine brushwork and layered gradients over thin clean lines",
-  "Shadows are transparent and tinted blue or violet, with colored light bouncing into them, and small bright highlights sparkle along the edges",
-  "One mood color ties the scene together, with fresh vivid accents, bright exposure and gentle bloom",
-  "Deep composition with a softly blurred foreground, a clear middle ground and a detailed far background, the main subject fully visible",
-  "The scene is quiet and unpopulated, with plain unmarked surfaces",
+  // 視点: 人の目の高さで、その場にいるように見せる
+  "True-to-life perspective from a human viewpoint, with correct scale, converging lines and natural overlap; objects near the edges are cut off by the frame, and the subject sits off-center among ordinary surroundings",
+  // 光: 光る物や、きらきらした飾りを足さない
+  "Plain natural light from one believable source, even and calm exposure, soft ordinary shadows with a faint cool tint, calm and understated",
+  // 透明感と質感
+  "Clean clear air, fresh slightly pale colors, subtle reflections only where a surface is really glossy",
+  "Thin clean lines, fine brushwork, each surface with its own quiet texture and small signs of daily use",
+  "Unpopulated, with plain unmarked surfaces",
 ].join(". ");
-// 場面の説明にあると、写真のような絵になってしまう言葉
+// 場面の説明にあると、写真のような絵や、光りすぎた絵になってしまう言葉
 const photoWords =
-  /\b(?:(?:photo-?|hyper-?|ultra-?)?realistic(?:ally)?|photographic|cinematic|dslr|bokeh|\d+ ?mm(?: lens)?|shot (?:on|with) [^,.]*)\b/gi;
+  /\b(?:(?:photo-?|hyper-?|ultra-?)?realistic(?:ally)?|photographic|cinematic|glowing|sparkl(?:ing|es?)|magical|dreamy|ethereal|dslr|bokeh|\d+ ?mm(?: lens)?|shot (?:on|with) [^,.]*)\b/gi;
 const toPrompt = (scene: string) =>
   `${styleLead} ${scene.replace(photoWords, "").replace(/ {2,}/g, " ").slice(0, 600)} ${style}.`;
 
