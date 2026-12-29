@@ -6,14 +6,20 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 
 const model = "@cf/black-forest-labs/flux-1-schnell";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
-// 細い線とすっきりした影のアニメ調に、澄んだ光と、カメラで切り取ったような構図を足す
+// 前に書いた言葉ほど強く効くので、アニメの絵だということを、場面より先に伝える
+const styleLead =
+  "Hand-drawn 2D anime background illustration, flat cel shading, thin clean line art of:";
 const style = [
-  "Polished modern Japanese anime key visual, background art only",
-  "thin crisp clean lines, smooth cel shading with soft gradients, pale tinted shadows instead of black",
-  "bright high-key exposure, translucent airy light, one dominant light color washing over the whole scene, glassy highlights, gentle bloom, slight chromatic fringe",
-  "cinematic camera framing, large blurred foreground object, detailed distant background",
-  "no people, no characters, no text, no logo",
+  "Bright pastel colors, simplified shapes, pale tinted shadows, translucent airy light, one dominant light color washing over the whole scene, glassy highlights, gentle bloom",
+  // 横長に切り抜くとき上下が消えるので、主役を真ん中に収めてもらう
+  "Wide view, the main subject whole and in the exact center, plenty of empty space above and below",
+  "An empty, unpopulated, quiet scene with plain unmarked surfaces",
 ].join(". ");
+// 場面の説明にあると、写真のような絵になってしまう言葉
+const photoWords =
+  /\b(?:(?:photo-?|hyper-?|ultra-?)?realistic(?:ally)?|photographic|cinematic|dslr|bokeh|\d+ ?mm(?: lens)?|shot (?:on|with) [^,.]*)\b/gi;
+const toPrompt = (scene: string) =>
+  `${styleLead} ${scene.replace(photoWords, "").replace(/ {2,}/g, " ").slice(0, 600)} ${style}.`;
 const steps = 6; // 描きこみの回数 (最大8)。増やすと細かくなるが、1日に作れる枚数は減る
 
 // 1日に作る枚数の上限。key ごとに数える。決めなければ上限なし
@@ -65,7 +71,7 @@ export const makeImage = async (
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          prompt: `${prompt.slice(0, 600)} ${style}.`, // 長すぎると後ろが切れるので、場面を先に書く
+          prompt: toPrompt(prompt),
           steps,
         }),
         signal: AbortSignal.timeout(timeout),
