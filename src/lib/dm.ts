@@ -6,11 +6,12 @@ import {
   writeDm,
 } from "@/lib/aiWriter";
 import { activeUsers } from "@/lib/appear";
-import { postImageFolder } from "@/lib/cleanImages";
+import { postImageFolder, readForAi } from "@/lib/cleanImages";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { prisma } from "@/lib/prisma";
 import { loadQuotes } from "@/lib/quotes";
 import { shuffle } from "@/lib/shuffle";
+import { toStickerView } from "@/lib/stickers";
 import { updateSocial, readSocial, type Chat, type Social } from "@/lib/social";
 
 // DM (1対1のやりとり)。人 (管理人か友達) ごとに分けて保存し、ほかの人には見せない
@@ -53,8 +54,9 @@ export const toMessageViews = async (
     messages.flatMap((m) => m.quote ?? []),
     social,
   );
-  return messages.map(({ quote, ...message }) => ({
+  return messages.map(({ quote, sticker, ...message }) => ({
     ...message,
+    ...toStickerView(social, sticker),
     ...(quote && { quote: toQuote(quote) }),
   }));
 };
@@ -133,7 +135,7 @@ export const receiveDm = async (
   const images = (
     await Promise.all(
       asked.map(async ({ id, image }) => {
-        const file = await postImageFolder.read(image!.split("/").at(-1)!);
+        const file = await readForAi(image!);
         return file ? [{ id, ...file }] : [];
       }),
     )
@@ -187,6 +189,16 @@ export const receiveDm = async (
         ...sign,
       }),
     ),
+    ...(reply.sticker
+      ? [
+          newMessage({
+            isMine: false,
+            text: "",
+            sticker: reply.sticker,
+            ...sign,
+          }),
+        ]
+      : []),
     ...(picture
       ? [
           newMessage({

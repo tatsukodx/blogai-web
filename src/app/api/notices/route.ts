@@ -5,6 +5,7 @@ import { getViewerId } from "@/lib/auth";
 import { isUnread } from "@/lib/dm";
 import { prisma } from "@/lib/prisma";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
+import { withStickerText } from "@/lib/stickers";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export const GET = async (req: Request) => {
             postId: "",
             postTitle: "",
             text:
-              last.text ||
+              withStickerText(last, social) ||
               (last.image ? "画像が届きました" : "引用が届きました"),
             createdAt: last.createdAt,
             isNew: last.createdAt > readAt,
@@ -74,7 +75,7 @@ export const GET = async (req: Request) => {
           postTitle: post.title,
           commentId: n.commentId,
           isMyComment: n.isMyComment,
-          text: comment?.text,
+          text: comment && withStickerText(comment, social),
           createdAt: n.createdAt,
           isNew: n.createdAt > readAt,
         },

@@ -6,6 +6,7 @@ import { countUp, todayInJapan } from "@/lib/counter";
 import { ensureGuest } from "@/lib/guests";
 import { prisma } from "@/lib/prisma";
 import { toComments, updateSocial } from "@/lib/social";
+import { findSticker } from "@/lib/stickers";
 
 const maxAlsoTo = 8; // まとめて返信できる人数 (1人目を除く)
 const friendDailyComments = 30; // 友達1人が1日に書けるコメントの数
@@ -17,16 +18,18 @@ export const POST = async (req: Request, { params }: Context) => {
   const { id } = await params;
   const body = (await readJson(req)) as {
     text?: unknown;
+    sticker?: unknown;
     replyTo?: unknown;
     alsoTo?: unknown;
   } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const sticker = typeof body?.sticker === "string" ? body.sticker : undefined;
   const replyTo = typeof body?.replyTo === "string" ? body.replyTo : undefined;
   // 何人かにまとめて返信するときの、2人目から
   const alsoTo = (Array.isArray(body?.alsoTo) ? body.alsoTo : [])
     .filter((v): v is string => typeof v === "string" && v !== replyTo)
     .slice(0, maxAlsoTo);
-  if (!text || text.length > userLimits.comment) {
+  if ((!text && !sticker) || text.length > userLimits.comment) {
     return errorResponse(
       `コメントは1文字以上${userLimits.comment}文字以内で入力してください。`,
       400,
@@ -55,6 +58,7 @@ export const POST = async (req: Request, { params }: Context) => {
     const comments = await updateSocial((social) => {
       const list = social.comments[id] ?? [];
       if (replyTo && !list.some((c) => c.id === replyTo)) return null;
+      if (sticker && !findSticker(social, sticker)) return "sticker";
       const others = replyTo
         ? [...new Set(alsoTo)].filter((v) => list.some((c) => c.id === v))
         : [];
@@ -66,6 +70,7 @@ export const POST = async (req: Request, { params }: Context) => {
             ? { userId: "owner" }
             : { userId: viewerId, guestName: guest?.name ?? session.name }),
           text,
+          ...(sticker && { sticker }),
           createdAt: new Date().toISOString(),
           likes: [],
           ...(replyTo && { replyTo }),
@@ -74,6 +79,9 @@ export const POST = async (req: Request, { params }: Context) => {
       ];
       return toComments(social, id, viewerId);
     });
+    if (comments === "sticker") {
+      return errorResponse("そのステッカーは、もう消されています", 404);
+    }
     if (!comments) return errorResponse("返信先のコメントがありません", 404);
     return NextResponse.json({ id: commentId, comments });
   } catch (e) {

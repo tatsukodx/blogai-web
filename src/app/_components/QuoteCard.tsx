@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Avatar from "@/app/_components/Avatar";
+import StickerImage from "@/app/_components/StickerImage";
 import type { Quote } from "@/app/_types/Post";
 
 // 引用した記事やコメントを小さく見せる枠。押すと元の場所へ
@@ -39,6 +40,9 @@ const QuoteCard: React.FC<{ quote: Quote }> = ({ quote }) => {
           <span className="mt-1 line-clamp-4 break-words whitespace-pre-line">
             {comment?.text ?? "このコメントは削除されました"}
           </span>
+          {comment?.sticker && (
+            <StickerImage sticker={comment.sticker} className="size-16" />
+          )}
           <span className="mt-1 block truncate text-sm text-mute">
             {quote.author.name}の記事「{quote.title}」
           </span>

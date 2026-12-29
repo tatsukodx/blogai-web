@@ -7,11 +7,17 @@ import Avatar from "@/app/_components/Avatar";
 import QuoteCard from "@/app/_components/QuoteCard";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import type { Quote } from "@/app/_types/Post";
-import type { DmList } from "@/app/_types/User";
+import type { DmList, Message } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { quoteApi } from "@/app/_utils/quoteQuery";
 import { timeAgo } from "@/app/_utils/timeAgo";
 import { useApi } from "@/app/_utils/useApi";
+
+// 文字のないメッセージの代わりに出す文
+const lastKind = ({ image, sticker }: Message) => {
+  if (sticker) return "ステッカーを送りました";
+  return image ? "画像を送りました" : "引用を送りました";
+};
 
 const DmPage: React.FC = () => {
   const { data, setData, error } = useApi<DmList>("/api/dm", true);
@@ -87,7 +93,7 @@ const DmPage: React.FC = () => {
                   )}
                 >
                   {last
-                    ? `${last.isMine ? "自分: " : ""}${last.text || (last.image ? "画像を送りました" : "引用を送りました")}`
+                    ? `${last.isMine ? "自分: " : ""}${last.text || lastKind(last)}`
                     : "まだ話していません"}
                 </span>
               </span>

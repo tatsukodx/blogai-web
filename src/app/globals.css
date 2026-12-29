@@ -139,6 +139,13 @@ a.hashtag:hover {
 }
 
 /* 記事の本文に入れた画像 */
+.post-sticker {
+  display: block;
+  width: 9rem;
+  height: 9rem;
+  margin: 0.5rem 0;
+  object-fit: contain;
+}
 .post-image {
   display: block;
   max-width: 100%;

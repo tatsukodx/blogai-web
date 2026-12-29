@@ -3,9 +3,14 @@
 
 const idPattern = "[0-9a-f]{8}-[0-9a-f-]{27}";
 const urlPattern = new RegExp(`^/api/images/${idPattern}$`);
-const inContent = String.raw`!\[([^\]\n]*)\]\((/api/images/${idPattern})\)`;
+// 本文にはステッカーも貼れる。書き方は画像と同じ
+const stickerUrl = `/api/stickers/${idPattern}|/images/stickers/[a-z]+\\.svg`;
+const stickerPattern = new RegExp(`^(?:${stickerUrl})$`);
+const inContent = String.raw`!\[([^\]\n]*)\]\((/api/images/${idPattern}|${stickerUrl})\)`;
 
 export const isUploadedImage = (url: string): boolean => urlPattern.test(url);
+
+export const isSticker = (url: string): boolean => stickerPattern.test(url);
 
 export const imageMark = (url: string, alt = "画像") => `![${alt}](${url})`;
 
@@ -22,8 +27,11 @@ export const splitImages = (content: string): Part[] =>
       return [];
     });
 
+// 本文にある画像。ステッカーは除く
 export const findImages = (content: string) =>
-  splitImages(content).flatMap((part) => ("url" in part ? [part.url] : []));
+  splitImages(content).flatMap((part) =>
+    "url" in part && !isSticker(part.url) ? [part.url] : [],
+  );
 
 // 画像を、別の文字に置き換える
 export const replaceImages = (

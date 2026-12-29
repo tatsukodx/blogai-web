@@ -15,9 +15,15 @@ import { useConfirm } from "@/app/_components/ConfirmProvider";
 import Avatar from "@/app/_components/Avatar";
 import ImageButton from "@/app/_components/ImageButton";
 import QuoteCard from "@/app/_components/QuoteCard";
+import StickerImage from "@/app/_components/StickerImage";
+import StickerPicker, {
+  ChosenSticker,
+  StickerButton,
+} from "@/app/_components/StickerPicker";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton, textInput } from "@/app/_components/styles";
 import type { Quote } from "@/app/_types/Post";
+import type { StickerView } from "@/app/_types/Sticker";
 import { userLimits, type Author, type MessageView } from "@/app/_types/User";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
 import { quoteApi } from "@/app/_utils/quoteQuery";
@@ -61,6 +67,8 @@ const Chat: React.FC = () => {
   const [text, setText] = useState("");
   const confirm = useConfirm();
   const [image, setImage] = useState<string | null>(null); // これから送る画像
+  const [sticker, setSticker] = useState<StickerView | null>(null);
+  const [isPicking, setIsPicking] = useState(false); // ステッカーを選ぶ欄を開いているか
   const [isWaiting, setIsWaiting] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -94,16 +102,18 @@ const Chat: React.FC = () => {
     newText: string,
     newImage: string | null,
     newQuote: Quote | null,
+    newSticker: StickerView | null,
   ) => {
     setIsWaiting(true);
     setSendError(null);
-    if (newText || newImage || newQuote) {
+    if (newText || newImage || newQuote || newSticker) {
       // 返事を待たずに、自分の吹き出しを先に出す
       const mine: MessageView = {
         id: crypto.randomUUID(),
         isMine: true,
         text: newText,
         ...(newImage && { image: newImage }),
+        ...(newSticker && { sticker: newSticker }),
         ...(newQuote && { quote: newQuote }),
         createdAt: new Date().toISOString(),
       };
@@ -112,12 +122,15 @@ const Chat: React.FC = () => {
       );
       setText("");
       setImage(null);
+      setSticker(null);
+      setIsPicking(false);
       if (newQuote) clearQuote();
     }
     try {
       const result = await apiFetch<{ messages: MessageView[] }>(url, "POST", {
         text: newText,
         ...(newImage && { image: newImage }),
+        ...(newSticker && { sticker: newSticker.id }),
         ...(newQuote && {
           quoteId: newQuote.id,
           quoteCommentId: newQuote.comment?.id,
@@ -134,9 +147,11 @@ const Chat: React.FC = () => {
     }
   };
 
+  const canSend =
+    (!!text.trim() || !!image || !!quote || !!sticker) && !isWaiting;
   const submit = () => {
-    if ((text.trim() || image || quote) && !isWaiting) {
-      send(text.trim(), image, quote);
+    if (canSend) {
+      send(text.trim(), image, quote, sticker);
     }
   };
 
@@ -208,6 +223,12 @@ const Chat: React.FC = () => {
               {message.quote !== undefined && message.text && (
                 <span className="basis-full" />
               )}
+              {message.sticker !== undefined && (
+                <>
+                  <StickerImage sticker={message.sticker} />
+                  {message.text && <span className="basis-full" />}
+                </>
+              )}
               {message.image && <DmImage message={message} />}
               {message.text && (
                 <p
@@ -239,7 +260,7 @@ const Chat: React.FC = () => {
         {isUnanswered && (
           <button
             type="button"
-            onClick={() => send("", null, null)}
+            onClick={() => send("", null, null, null)}
             className={cn(subButton, "self-start")}
           >
             もう一度、返事をもらう
@@ -288,6 +309,23 @@ const Chat: React.FC = () => {
             </button>
           </span>
         )}
+        {isPicking && (
+          <StickerPicker
+            onChoose={(chosen) => {
+              setSticker(chosen);
+              setIsPicking(false);
+            }}
+          />
+        )}
+        {sticker && (
+          <span className="basis-full">
+            <ChosenSticker sticker={sticker} onClear={() => setSticker(null)} />
+          </span>
+        )}
+        <StickerButton
+          isOpen={isPicking}
+          onToggle={() => setIsPicking(!isPicking)}
+        />
         <ImageButton
           label="画像を選ぶ"
           isIconOnly
@@ -320,7 +358,7 @@ const Chat: React.FC = () => {
         <button
           type="submit"
           aria-label="送信"
-          disabled={(!text.trim() && !image && !quote) || isWaiting}
+          disabled={!canSend}
           className={primaryButton}
         >
           <FontAwesomeIcon icon={faPaperPlane} />

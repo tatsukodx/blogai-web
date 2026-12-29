@@ -7,6 +7,7 @@ import AuthorLine from "@/app/_components/AuthorLine";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import Comments from "@/app/_components/Comments";
 import CoverImage from "@/app/_components/CoverImage";
+import DmCard from "@/app/_components/DmCard";
 import DeleteButton from "@/app/_components/DeleteButton";
 import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
@@ -45,6 +46,7 @@ const Page: React.FC = () => {
           className="leading-relaxed break-words whitespace-pre-wrap"
         />
         {post.quote && <QuoteCard quote={post.quote} />}
+        {post.dm && <DmCard dm={post.dm} />}
         {otherTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {otherTags.map((name) => (

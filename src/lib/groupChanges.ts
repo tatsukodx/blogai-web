@@ -5,10 +5,12 @@ import type { Social } from "@/lib/social";
 
 // 編集画面から届いた「ほかのユーザーの所属の変更」を確かめて、反映する
 
+const maxChanges = 2000; // おかしな大きさのデータは受け取らない
+
 // 形が違えば null。送られてこなければ、変更なしとして扱う
 export const parseGroupChanges = (body: unknown): GroupChange[] | null => {
   const others = (body as { others?: unknown } | null)?.others ?? [];
-  if (!Array.isArray(others) || others.length > userLimits.count) return null;
+  if (!Array.isArray(others) || others.length > maxChanges) return null;
   const changes: GroupChange[] = [];
   for (const item of others) {
     const { userId, groups } = (item ?? {}) as Partial<GroupChange>;

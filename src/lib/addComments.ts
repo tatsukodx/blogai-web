@@ -1,5 +1,6 @@
 import {
   authorIdOf,
+  dmLines,
   findCalls,
   findFans,
   findFight,
@@ -24,6 +25,7 @@ import {
   updateSocial,
   type Social,
 } from "@/lib/social";
+import { withStickerText } from "@/lib/stickers";
 import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
 
@@ -49,8 +51,16 @@ const findPost = async (postId: string) => {
     ? await prisma.post.findUnique({ where: { id: ref.postId }, select })
     : null;
   const comment = ref && findComment(social, ref);
+  const dm = social.postDms[postId];
+  const partner = dm?.find((m) => m.userId !== social.authors[postId]);
   return {
     ...post,
+    ...(dm && {
+      dm: {
+        partnerName: toAuthor(social, partner?.userId).name,
+        lines: dmLines(dm, social),
+      },
+    }),
     ...(quoted && {
       quoted: {
         ...quoted,
@@ -58,7 +68,7 @@ const findPost = async (postId: string) => {
         ...(comment && {
           talk: {
             name: commenterName(social, comment),
-            text: comment.text,
+            text: withStickerText(comment, social),
             lines: talkLines(social, quoted.id, comment.id),
           },
         }),

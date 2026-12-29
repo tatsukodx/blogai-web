@@ -13,6 +13,7 @@ import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
 import { addNotices, topUpLikes } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
+import { toStickerView, type StoredSticker } from "@/lib/stickers";
 import { firstWords } from "@/lib/topics";
 import { syncRelations } from "@/lib/relations";
 
@@ -25,6 +26,7 @@ export type StoredComment = {
   text: string;
   createdAt: string;
   likes: string[]; // いいねした人のID
+  sticker?: string; // 貼ったステッカーのID
   replyTo?: string; // 返信先のコメントのID
   alsoTo?: string[]; // 何人かにまとめて返信したときの、2人目からのコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
@@ -35,6 +37,9 @@ export type Chat = {
   messages: Message[];
   readAt: string; // ここまで読んだ時刻
 };
+
+// AIユーザーどうしのDMの1通
+export type AiMessage = { userId: string; text: string };
 
 export type Social = {
   owner: Profile; // 管理人 (自分)
@@ -55,6 +60,9 @@ export type Social = {
   topicStock: string[]; // まだ使っていない題材
   quotes: Record<string, string>; // 記事ID → 引用している記事のID
   quotedComments: Record<string, string>; // 記事ID → 引用しているコメントのID
+  aiChats: Record<string, AiMessage[]>; // 「ID|ID」→ AIユーザーどうしのDM (続きを書くため)
+  postDms: Record<string, AiMessage[]>; // 記事ID → 引用しているDM
+  stickers: StoredSticker[]; // みんなが登録したステッカー (古い順)
   autoPost: boolean;
   nextPostAt: number; // 次に自動投稿をする時刻
   madeImages: string[]; // AIが作った画像のURL
@@ -88,6 +96,9 @@ const initialSocial = (): Social => ({
   topicStock: [...firstWords],
   quotes: {},
   quotedComments: {},
+  aiChats: {},
+  postDms: {},
+  stickers: [],
   autoPost: true,
   nextPostAt: 0,
   madeImages: [],
@@ -292,6 +303,7 @@ export const toComments = (
     return {
       id: c.id,
       text: c.text,
+      ...toStickerView(social, c.sticker),
       mentions: findMentions(c.text, mentionable(social)),
       createdAt: c.createdAt,
       author: toAuthor(social, c.userId, c.guestName),
@@ -347,6 +359,7 @@ export const removePostData = (postId: string) =>
     delete social.comments[postId];
     delete social.quotes[postId];
     delete social.quotedComments[postId];
+    delete social.postDms[postId];
     for (const viewerId of Object.keys(social.notices)) {
       social.notices[viewerId] = social.notices[viewerId].filter(
         (n) => n.postId !== postId,

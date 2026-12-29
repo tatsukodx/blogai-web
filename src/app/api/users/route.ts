@@ -55,11 +55,8 @@ export const POST = async (req: Request) => {
   if (message) return errorResponse(message, 400);
 
   try {
-    // 上限なら、画像を保存する前に断る
+    // 友達が作れる数だけ決めておく。上限なら、画像を保存する前に断る
     const overMessage = (users: User[]) => {
-      if (users.length >= userLimits.count) {
-        return `ユーザーは全部で${userLimits.count}人までです`;
-      }
       const mine = users.filter((u) => u.createdBy === viewerId).length;
       return !isOwner && mine >= userLimits.countPerFriend
         ? `1人が作れるユーザーは${userLimits.countPerFriend}人までです`

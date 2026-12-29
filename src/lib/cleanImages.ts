@@ -4,7 +4,28 @@ import { prisma } from "@/lib/prisma";
 import { updateSocial } from "@/lib/social";
 
 // 記事の画像を データベースに保存する
-export const postImageFolder = imageFolder("images");
+const folder = imageFolder("images");
+const stills = imageFolder("stills"); // GIF の1コマ目。AIに見せるときに使う
+
+export const postImageFolder = {
+  save: folder.save,
+  read: folder.read,
+  remove: async (id: string) => {
+    await folder.remove(id);
+    await stills.remove(id);
+  },
+};
+
+// GIF と、その静止画を一緒に保存する
+export const saveGif = async (id: string, gif: Buffer, still: Buffer) =>
+  (await stills.save(id, still)) && (await folder.save(id, gif));
+
+// AIに見せる画像。AIは GIF を読めないので、静止画のほうを渡す
+export const readForAi = async (url: string) => {
+  const id = url.split("/").at(-1)!;
+  const image = await folder.read(id);
+  return image?.type === "image/gif" ? stills.read(id) : image;
+};
 
 export type PostImages = { content: string; coverImageURL: string };
 

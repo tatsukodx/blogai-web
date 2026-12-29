@@ -15,6 +15,7 @@ import { ensureGuest } from "@/lib/guests";
 import { isUploadedImage } from "@/lib/postImages";
 import { checkQuote } from "@/lib/quotes";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
+import { findSticker } from "@/lib/stickers";
 
 export const dynamic = "force-dynamic";
 
@@ -50,11 +51,13 @@ export const POST = async (req: Request, { params }: Context) => {
   const body = (await readJson(req)) as {
     text?: unknown;
     image?: unknown;
+    sticker?: unknown;
     quoteId?: unknown;
     quoteCommentId?: unknown;
   } | null;
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const image = typeof body?.image === "string" ? body.image : undefined;
+  const sticker = typeof body?.sticker === "string" ? body.sticker : undefined;
   if (text.length > userLimits.message) {
     return errorResponse(
       `メッセージは${userLimits.message}文字以内で入力してください。`,
@@ -78,16 +81,20 @@ export const POST = async (req: Request, { params }: Context) => {
     if (hasQuote && !quote) {
       return errorResponse("引用するものが見つかりません", 404);
     }
+    if (sticker && !findSticker(await readSocial(), sticker)) {
+      return errorResponse("そのステッカーは、もう消されています", 404);
+    }
     // 返事に失敗しても消えないよう、自分のメッセージを先に保存する
     const history = await addMessages(
       viewerId,
       id,
-      text || image || quote
+      text || image || sticker || quote
         ? [
             newMessage({
               isMine: true,
               text,
               ...(image && { image }),
+              ...(sticker && { sticker }),
               ...(quote && { quote }),
             }),
           ]

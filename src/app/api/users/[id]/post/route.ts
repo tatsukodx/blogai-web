@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { finishAiPost } from "@/lib/addComments";
 import { denyIfTooMany, denyUnlessCanEditUser } from "@/lib/auth";
 import { aiErrorResponse, errorResponse } from "@/lib/apiError";
-import { writePost } from "@/lib/aiWriter";
+import { postAs } from "@/lib/postAs";
 import { readSocial } from "@/lib/social";
 
 type Context = { params: Promise<{ id: string }> };
@@ -18,7 +18,7 @@ export const POST = async (_req: Request, { params }: Context) => {
     const social = await readSocial();
     const user = social.users.find((u) => u.id === id);
     if (!user) return errorResponse("ユーザーが見つかりませんでした", 404);
-    const post = await writePost(user, social);
+    const post = await postAs(user);
     after(() => finishAiPost(post.id)); // 返事をしたあとに、裏で行う
     return NextResponse.json(post);
   } catch (e) {

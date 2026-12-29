@@ -7,6 +7,7 @@ import { cn } from "cn";
 import CoverImage from "@/app/_components/CoverImage";
 import ImageButton from "@/app/_components/ImageButton";
 import MentionTextarea from "@/app/_components/MentionTextarea";
+import StickerPicker, { StickerButton } from "@/app/_components/StickerPicker";
 import { ErrorMessage } from "@/app/_components/Status";
 import { primaryButton, subButton, textInput } from "@/app/_components/styles";
 import { toMessage } from "@/app/_utils/apiClient";
@@ -43,6 +44,7 @@ const FieldError: React.FC<{ id: string; message?: string }> = ({
 // 新規作成と編集の両方で使う、投稿記事の入力フォーム
 const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
   const [input, setInput] = useState(initial);
+  const [isPicking, setIsPicking] = useState(false); // ステッカーを選ぶ欄を開いているか
   const [errors, setErrors] = useState<PostErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -59,13 +61,13 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
     }
   };
 
-  // 本文のカーソルの位置に画像を入れる
-  const insertImages = (urls: string[]) => {
+  // 本文のカーソルの位置に、画像やステッカーの行を入れる
+  const insertLines = (lines: string[]) => {
     const area = contentRef.current;
     if (!area) return;
     const { value, selectionStart: at, selectionEnd } = area;
     const before = value.slice(0, at);
-    const inserted = `${before && !before.endsWith("\n") ? "\n" : ""}${urls.map((url) => imageMark(url)).join("\n")}\n`;
+    const inserted = `${before && !before.endsWith("\n") ? "\n" : ""}${lines.join("\n")}\n`;
     flushSync(() =>
       change({ content: before + inserted + value.slice(selectionEnd) }),
     );
@@ -146,8 +148,14 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
           <ImageButton
             label="本文に画像を入れる"
             multiple
-            onUploaded={insertImages}
+            onUploaded={(urls) =>
+              insertLines(urls.map((url) => imageMark(url)))
+            }
             onError={setImageError}
+          />
+          <StickerButton
+            isOpen={isPicking}
+            onToggle={() => setIsPicking(!isPicking)}
           />
           {images.map((url, i) => (
             <span key={url} className="relative">
@@ -170,6 +178,16 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
             </span>
           ))}
         </div>
+        {isPicking && (
+          <div className="mt-2">
+            <StickerPicker
+              onChoose={({ name, url }) => {
+                insertLines([imageMark(url, `ステッカー: ${name}`)]);
+                setIsPicking(false);
+              }}
+            />
+          </div>
+        )}
         {images.length > 0 && (
           <p className="mt-1 text-sm text-mute">
             AIのユーザーたちも画像を見て、コメントします（1つの記事で3枚まで）。

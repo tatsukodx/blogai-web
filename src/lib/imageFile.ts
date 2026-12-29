@@ -80,6 +80,7 @@ const typeOf = (data: Buffer): string | null => {
     data.subarray(start, end).toString("latin1");
   if (text(0, 4) === "RIFF" && text(8, 12) === "WEBP") return "image/webp";
   if (text(1, 4) === "PNG") return "image/png";
+  if (text(0, 4) === "GIF8") return "image/gif";
   if (data[0] === 0xff && data[1] === 0xd8) return "image/jpeg";
   return null;
 };

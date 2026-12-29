@@ -1,4 +1,5 @@
 import { excerptOf, loadQuotes, quoteOf } from "@/lib/quotes";
+import { toPostDm } from "@/lib/aiDm";
 import { withSocial, type Social } from "@/lib/social";
 
 // 投稿記事を取得するときに、どの項目を取り出すか
@@ -46,6 +47,7 @@ export const toPosts = async (
         excerpt: excerptOf(row.content),
         // 元の記事が消されていたら null
         quote: toQuote(quoteOf(social, row.id)),
+        dm: toPostDm(social, row.id),
       },
       viewerId,
     ),

@@ -18,7 +18,9 @@ const listSizes = async (): Promise<Size[]> => {
   const inDatabase = await prisma.$queryRaw<Size[]>`
     SELECT "id", octet_length("data") AS "size" FROM "StoredImage"`;
   if (!hasStorage()) return inDatabase;
-  const folders = await Promise.all(["images", "avatars"].map(listFiles));
+  const folders = await Promise.all(
+    ["images", "avatars", "stills", "stickers"].map(listFiles),
+  );
   return [
     ...inDatabase,
     ...folders.flat().map(({ key, size }) => ({ id: key, size })),

@@ -1,5 +1,5 @@
 import { toPlainText } from "@/lib/aiWriter";
-import { postImageFolder, urlsOf, type PostImages } from "@/lib/cleanImages";
+import { readForAi, urlsOf, type PostImages } from "@/lib/cleanImages";
 import { generateJson } from "@/lib/gemini";
 import { readSocial, updateSocial } from "@/lib/social";
 
@@ -19,7 +19,7 @@ export const noteImages = async (
     const found = (
       await Promise.all(
         urls.map(async (url) => {
-          const image = await postImageFolder.read(url.split("/").at(-1)!);
+          const image = await readForAi(url);
           return image ? [{ url, ...image }] : [];
         }),
       )

@@ -1,4 +1,5 @@
 import type { Quote } from "./Post";
+import type { StickerView } from "./Sticker";
 // ブログに記事やコメントを書く「AIユーザー」
 export const userIcons = [
   "seedling",
@@ -93,7 +94,8 @@ export type Mention = { id: string; name: string };
 
 export type Comment = {
   id: string;
-  text: string;
+  text: string; // ステッカーだけなら空
+  sticker?: StickerView | null; // 貼ったステッカー。消されていたら null
   mentions: Mention[];
   createdAt: string;
   author: Author;
@@ -113,6 +115,7 @@ export type Message = {
   isMine: boolean; // 自分が送ったものなら true
   text: string; // 画像だけなら空
   image?: string; // 画像のURL
+  sticker?: string; // 貼ったステッカーのID
   note?: string; // 画像の内容のメモ (AIがあとで思い出すため)
   quote?: QuoteRef; // 引用した記事やコメント
   isFirst?: boolean; // 向こうから話しかけてきたものなら true
@@ -121,7 +124,10 @@ export type Message = {
 
 // DM の一覧の1行
 // 画面に出すときの形。quote は中身入りで、元の記事が消されていたら null
-export type MessageView = Omit<Message, "quote"> & { quote?: Quote | null };
+export type MessageView = Omit<Message, "quote" | "sticker"> & {
+  quote?: Quote | null;
+  sticker?: StickerView | null;
+};
 
 export type Conversation = {
   user: Author;
@@ -134,7 +140,6 @@ export type DmList = {
 };
 
 export const userLimits = {
-  count: 30,
   countPerFriend: 3, // 友達1人が作れる数
   name: 20,
   style: 600,

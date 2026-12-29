@@ -12,6 +12,7 @@ import LikeButton from "@/app/_components/LikeButton";
 import MentionText from "@/app/_components/MentionText";
 import ReplyTargets from "@/app/_components/ReplyTargets";
 import { useIsOwner, useSession } from "@/app/_components/SessionProvider";
+import StickerImage from "@/app/_components/StickerImage";
 import { ErrorMessage } from "@/app/_components/Status";
 import { subButton } from "@/app/_components/styles";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
@@ -191,12 +192,16 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
     }
   };
 
-  const send = async (text: string, targets: string[] = []) => {
+  const send = async (
+    text: string,
+    sticker?: string,
+    targets: string[] = [],
+  ) => {
     const [replyTo, ...alsoTo] = targets;
     const saved = await apiFetch<{ id: string; comments: Comment[] }>(
       myUrl,
       "POST",
-      { text, replyTo, alsoTo },
+      { text, sticker, replyTo, alsoTo },
     );
     setComments(saved.comments);
     setReplyingTo(null);
@@ -224,7 +229,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
       <CommentForm
         label={isMe ? "続きを書く" : `${comment.author.name}に返信`}
         autoFocus
-        onSubmit={(text) => send(text, targets)}
+        onSubmit={(text, sticker) => send(text, sticker, targets)}
         onCancel={() => setReplyingTo(null)}
       >
         {others.length > 0 && (
@@ -242,7 +247,7 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
   return (
     <section id="comments" className="mt-8">
       <h2 className="text-lg font-bold">コメント {comments.length}件</h2>
-      <CommentForm label="コメントを書く" onSubmit={(text) => send(text)} />
+      <CommentForm label="コメントを書く" onSubmit={send} />
       <ul className="divide-y divide-line" aria-live="polite">
         {toThreads(comments).map((comment) => (
           <li
@@ -261,9 +266,17 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
                   {comment.toNames.join("、")}への返信
                 </p>
               )}
-              <p className="leading-relaxed break-words whitespace-pre-wrap">
-                <MentionText text={comment.text} mentions={comment.mentions} />
-              </p>
+              {comment.text && (
+                <p className="leading-relaxed break-words whitespace-pre-wrap">
+                  <MentionText
+                    text={comment.text}
+                    mentions={comment.mentions}
+                  />
+                </p>
+              )}
+              {comment.sticker !== undefined && (
+                <StickerImage sticker={comment.sticker} className="my-1" />
+              )}
               <div className="mt-1 -ml-2.5 flex flex-wrap items-center gap-x-0.5">
                 <LikeButton
                   url={`${url}/${comment.id}/like`}

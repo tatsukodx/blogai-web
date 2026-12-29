@@ -5,7 +5,7 @@ import { activeUsers } from "@/lib/appear";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { pickDmSender, sendFirstDm } from "@/lib/dm";
-import { writePost } from "@/lib/aiWriter";
+import { postAs } from "@/lib/postAs";
 import { shuffle } from "@/lib/shuffle";
 import { prisma } from "@/lib/prisma";
 import { readSocial, updateSocial } from "@/lib/social";
@@ -121,7 +121,7 @@ export const POST = async () => {
     let newPost: { id: string; title: string; userName: string } | null = null;
     if (writer) {
       try {
-        const post = await writePost(writer, await readSocial());
+        const post = await postAs(writer);
         newPost = { ...post, userName: writer.name };
         after(() => finishAiPost(post.id)); // 返事をしたあとに、裏で行う
       } catch (e) {

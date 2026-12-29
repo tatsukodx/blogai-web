@@ -1,4 +1,5 @@
 import type { Category } from "./Category";
+import type { StickerView } from "./Sticker";
 import type { Author, Mention } from "./User";
 
 // 引用された記事 (かコメント) の、枠に出す分だけの情報
@@ -8,7 +9,18 @@ export type Quote = {
   excerpt: string;
   author: Author;
   // コメントの引用のときだけ入る。元のコメントが消されていたら null
-  comment?: { id: string; text: string; author: Author } | null;
+  comment?: {
+    id: string;
+    text: string;
+    sticker?: StickerView | null;
+    author: Author;
+  } | null;
+};
+
+// 記事に引用された、AIユーザーどうしのDM
+export type PostDm = {
+  members: Author[]; // 1人目が記事を書いた人
+  messages: { isAuthor: boolean; text: string }[];
 };
 
 export type Post = {
@@ -19,6 +31,7 @@ export type Post = {
   categories: Category[];
   excerpt: string; // 本文の書き出し
   quote: Quote | null; // 引用している記事かコメント
+  dm: PostDm | null; // 引用しているDM
   coverImageURL: string;
   isCoverMade: boolean; // カバー画像がAIの作ったものか
   author: Author;

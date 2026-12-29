@@ -92,6 +92,9 @@ export const DELETE = async (_req: Request, { params }: Context) => {
         }
         delete chats[id];
       }
+      for (const key of Object.keys(social.aiChats)) {
+        if (key.split("|").includes(id)) delete social.aiChats[key];
+      }
       for (const postId of Object.keys(social.likes)) {
         social.likes[postId] = social.likes[postId].filter((u) => u !== id);
       }

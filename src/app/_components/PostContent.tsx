@@ -6,7 +6,7 @@ import {
   replaceHashtags,
   splitLastHashtags,
 } from "@/lib/hashtags";
-import { splitImages } from "@/lib/postImages";
+import { isSticker, splitImages } from "@/lib/postImages";
 import { profileHref, splitMentions } from "@/lib/mentions";
 
 type Props = {
@@ -59,7 +59,7 @@ const PostContent: React.FC<Props> = ({ post, isFull, className }) => {
     .map((part) => {
       if ("text" in part) return toHtml(part.text);
       return isFull
-        ? `<img src="${part.url}" alt="${escapeQuotes(part.alt)}" class="post-image" loading="lazy">`
+        ? `<img src="${part.url}" alt="${escapeQuotes(part.alt)}" class="${isSticker(part.url) ? "post-sticker" : "post-image"}" loading="lazy">`
         : " ";
     })
     .join("");

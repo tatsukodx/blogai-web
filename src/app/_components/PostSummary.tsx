@@ -7,6 +7,7 @@ import type { Post } from "@/app/_types/Post";
 import AuthorLine from "@/app/_components/AuthorLine";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import CoverImage from "@/app/_components/CoverImage";
+import DmCard from "@/app/_components/DmCard";
 import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
 import QuoteCard from "@/app/_components/QuoteCard";
@@ -50,6 +51,11 @@ const PostSummary: React.FC<Props> = (props) => {
           </div>
         )}
       </Link>
+      {post.dm && (
+        <div className="mt-3">
+          <DmCard dm={post.dm} isShort />
+        </div>
+      )}
       {post.quote && (
         <div className="mt-3">
           <QuoteCard quote={post.quote} />
