@@ -157,11 +157,12 @@ export const addFirstComments = async (postId: string): Promise<void> => {
 };
 
 // 険悪なコメントがあれば、言い合いを続けてもらう。なければ何もしない (AIも呼ばない)
-const continueFight = async (postId: string): Promise<void> => {
+// since を渡すと、それより前のコメントがきっかけの言い合いは続けない
+const continueFight = async (postId: string, since = ""): Promise<void> => {
   try {
     const social = await readSocial();
     const fight = findFight(social, postId);
-    if (!fight) return;
+    if (!fight || fight.start.createdAt < since) return;
     const added = await writeFight(await findPost(postId), fight, social);
     await updateSocial((latest) => {
       const list = latest.comments[postId] ?? [];
@@ -242,7 +243,7 @@ export const continueTalk = async (
       findCalls(await readSocial(), postId, fightAt).length > 0;
     if (!isHelperCalled) return;
     await answerCalls(postId, fightAt);
-    await continueFight(postId);
+    await continueFight(postId, fightAt); // 助っ人が仲裁したら、ここで終わる
   } catch (e) {
     console.warn("会話の続き:", e instanceof Error ? e.message : e);
   }

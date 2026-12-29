@@ -721,6 +721,10 @@ const fightRules = [
   "口げんかが苦手な人は、黙りこむ・話をそらす・すねるなど、その人らしい負け方や逃げ方をさせてください。",
 ];
 
+// 言い合いに呼ばれた助っ人の判断。まちがっている人の名前か、このどちらか
+const mediation = "仲裁する";
+const noRuling = "判断しない";
+
 // 管理人が書いたコメントに、返事を書いてもらう
 export const writeReplies = async (
   post: PostText,
@@ -738,14 +742,26 @@ export const writeReplies = async (
   const position = comments.findIndex((c) => c.id === comment.id);
   const before = comments.slice(Math.max(0, position - 12), position);
   const parent = comments.find((c) => c.id === comment.replyTo);
-  // 言い合いで呼ばれた助っ人は、呼んだ人ではなく、その言い合いの相手に向かって書く
+  // 言い合いで呼ばれた助っ人は、どちらが正しいかを決めてから、反論か仲裁をする
   const isHelper = (user: User) =>
     user.appear === "fight" &&
     user.id !== authorId &&
     !!parent &&
     parent.userId !== user.id &&
     parent.userId !== comment.userId;
-  const helperLabels = users.filter(isHelper).map((u) => u.name);
+  const hasHelper = users.some(isHelper);
+  // 言い合いに加わっている人と、その人の最後のコメント。呼んだ人もふくむ
+  const talking = [
+    parent,
+    ...(comment.alsoTo ?? []).map((id) => comments.find((c) => c.id === id)),
+    comment,
+  ].flatMap((c) => c ?? []);
+  const sides = talking
+    .filter((c, i) => talking.findLastIndex((o) => o.userId === c.userId) === i)
+    .map((c, i) => ({
+      label: `${i + 1}: ${commenterName(social, c)}`,
+      id: c.id,
+    }));
   const relations = peopleLines(social, [
     comment.userId,
     ...users.map((u) => u.id),
@@ -757,6 +773,7 @@ export const writeReplies = async (
       ? u.name
       : `${u.name}(${i + 1})`,
   );
+  const helperLabels = labels.filter((_, i) => isHelper(users[i]));
 
   const stickers = offerStickers(social, commentStickerRate, "多くても1人だけ");
   const instruction = [
@@ -779,9 +796,14 @@ export const writeReplies = async (
     "",
     "1人1つずつ、全員が書きます。コメントの内容にきちんと答え、質問されていれば答えてください。",
     "コメントの中で「@名前」と呼ばれている人は、呼ばれて来た本人として、呼ばれた用件に答えます。言い合いの最中に呼ばれたのなら、これまでのやりとりを読んで、だれのどの主張に何を言うかを決め、その人らしく加わってください。",
-    ...(parent && helperLabels.length > 0
+    ...(hasHelper
       ? [
-          `${helperLabels.join("、")}は、${writer}に助っ人として呼ばれました。${writer}への返事ではなく、言い合いの相手の${commenterName(social, parent)}に向かって、これまでの主張の弱い所を具体的に突いてください。`,
+          `${helperLabels.join("、")}は、${writer}に言い合いの場へ呼ばれました。ただし、${writer}の味方とは限りません。性格や人間関係の欄に「呼んだ人の味方をする」とあっても、次の決まりを優先してください。`,
+          "- まず記事とこれまでのコメントを読み、それぞれの主張を、事実に合っているか、筋が通っているか、相手の言葉をねじ曲げていないかで比べます。だれが呼んだか、仲がよいか、口が達者かは、判断に入れません。",
+          `- まちがっている人がはっきりしていれば、ruling にその人を選び、その人に向かって、どこがおかしいのかを具体的に反論します。それが呼んだ本人の${writer}でも、遠慮なく言います。`,
+          `- どちらにも一理ある、どちらもおかしい、好みの問題で正解がない、話がかみ合っていないときは、ruling を「${mediation}」にし、全員に向かって、それぞれの認める所と直す所を1つずつ挙げて、落とし所を示します。`,
+          "- reason には、そう判断した理由を短く書きます。text は、その人の口調のまま書きます。",
+          `- ${helperLabels.join("、")}以外の人は、ruling を「${noRuling}」、reason を空にします。`,
         ]
       : []),
     "本文に「@」は使わないでください。",
@@ -819,17 +841,31 @@ export const writeReplies = async (
         type: "OBJECT",
         properties: {
           speaker: { type: "STRING", enum: labels },
+          // 先に理由と判断を書かせてから、本文を書かせる
+          ...(hasHelper && {
+            reason: { type: "STRING" },
+            ruling: {
+              type: "STRING",
+              enum: [...sides.map((s) => s.label), mediation, noRuling],
+            },
+          }),
           text: { type: "STRING" },
           isHeated: { type: "BOOLEAN" },
           ...(stickers && { sticker: { type: "STRING" } }),
         },
         propertyOrdering: [
           "speaker",
+          ...(hasHelper ? ["reason", "ruling"] : []),
           "text",
           "isHeated",
           ...(stickers ? ["sticker"] : []),
         ],
-        required: ["speaker", "text", "isHeated"],
+        required: [
+          "speaker",
+          ...(hasHelper ? ["reason", "ruling"] : []),
+          "text",
+          "isHeated",
+        ],
       },
     },
   );
@@ -839,11 +875,21 @@ export const writeReplies = async (
     text?: unknown;
     isHeated?: unknown;
     sticker?: unknown;
+    ruling?: unknown;
   }[] = Array.isArray(list) ? list : [];
   const added = users.flatMap((user, i): StoredComment[] => {
     const item = items.find((one) => one?.speaker === labels[i]);
     const text = item?.text;
     if (typeof text !== "string" || !text.trim()) return [];
+    // 助っ人は、まちがっていると判断した人に反論する。決められなければ、全員に向けた仲裁にする
+    const wrong = sides.find((s) => s.label === item?.ruling);
+    const replyTo = !isHelper(user)
+      ? [comment.id]
+      : wrong
+        ? [wrong.id]
+        : sides.map((s) => s.id);
+    // 反論なら言い合いが続き、仲裁ならそこで終わる
+    const isHeated = isHelper(user) ? !!wrong : item?.isHeated === true;
     return [
       {
         id: crypto.randomUUID(),
@@ -852,8 +898,9 @@ export const writeReplies = async (
         createdAt: new Date().toISOString(),
         ...stickerOf(stickers, item?.sticker),
         likes: [],
-        replyTo: parent && isHelper(user) ? parent.id : comment.id,
-        ...((item?.isHeated === true || isHelper(user)) && { isHeated: true }),
+        replyTo: replyTo[0],
+        ...(replyTo.length > 1 && { alsoTo: replyTo.slice(1) }),
+        ...(isHeated && { isHeated: true }),
       },
     ];
   });
