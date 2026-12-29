@@ -7,16 +7,16 @@ import { countUp, readCount } from "@/lib/counter";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
 // 前に書いた言葉ほど強く効くので、アニメ映画の背景だということを、場面より先に伝える
 const styleLead =
-  "A background painting from a modern Japanese slice-of-life anime film, framed like a casual snapshot someone took while standing there:";
+  "A soft lineless background painting from a modern Japanese slice-of-life anime film, where edges are simply one color meeting another, framed like a casual snapshot someone took while standing there:";
 const style = [
   // 視点: 人の目の高さで、その場にいるように見せる
   "True-to-life perspective from a human viewpoint, with correct scale, converging lines and natural overlap; objects near the edges are cut off by the frame, and the subject sits off-center among ordinary surroundings",
   // 光と色: 光源の色で全体を染め、影には違う色を入れる
   "The color of the light tints the whole picture, and the shadows lean toward a contrasting hue, giving a tender, nostalgic mood like a remembered moment; rich but natural colors, soft even exposure from one believable source",
   // 透明感と質感
-  "Clean clear air, subtle reflections only where a surface is really glossy, fine soft brushwork, each surface with its own quiet texture, gently used but clean",
-  // 輪郭: 黒い線で囲まず、色と光で形を出す
-  "Forms are shaped by light and color, with edges drawn only as faint hairline strokes in a slightly darker shade of each object's own color",
+  "Clean clear air, subtle reflections only where a surface is really glossy, fine soft brushwork, each surface with its own quiet texture, everything neat and in good condition",
+  // 輪郭: 「線」と書くと太い線を引いてしまうので、色の境目と光で形を出すことだけを伝える
+  "Small objects in the foreground are painted the same way as the distant scenery, modeled only with light, shade and gentle color transitions, their borders melting softly into what is behind them",
   "Unpopulated, with plain unmarked surfaces",
 ].join(". ");
 // 場面の説明にあると、写真のような絵や、光りすぎた絵になってしまう言葉
