@@ -6,12 +6,13 @@ import { countUp, readCount, todayInJapan } from "@/lib/counter";
 
 const model = "@cf/black-forest-labs/flux-1-schnell";
 // 絵柄はここで決めて、どの画像にも同じものを付ける。変えたいときは、この文を書きかえる
-// カメラで撮ったような構図と、写実寄りの質感に、アニメ映画の背景のような透明感を足す
+// 細い線とすっきりした影のアニメ調に、澄んだ光と、カメラで切り取ったような構図を足す
 const style = [
-  "Framed like a real photograph taken with a 35mm lens, natural perspective and depth of field",
-  "realistic materials, fine textures, physically accurate light and shadow",
-  "finished like a high-end anime film background: crystal clear translucent air, luminous sky, delicate reflections, gentle bloom, fresh clean colors",
-  "no outlines, no flat cel shading, no people, no text",
+  "Polished modern Japanese anime key visual, background art only",
+  "thin crisp clean lines, smooth cel shading with soft gradients, pale tinted shadows instead of black",
+  "bright high-key exposure, translucent airy light, one dominant light color washing over the whole scene, glassy highlights, gentle bloom, slight chromatic fringe",
+  "cinematic camera framing, large blurred foreground object, detailed distant background",
+  "no people, no characters, no text, no logo",
 ].join(". ");
 const steps = 6; // 描きこみの回数 (最大8)。増やすと細かくなるが、1日に作れる枚数は減る
 
