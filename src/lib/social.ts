@@ -75,6 +75,7 @@ export type Social = {
   topicStock: string[]; // まだ使っていない題材
   quotes: Record<string, string>; // 記事ID → 引用している記事のID
   quotedComments: Record<string, string>; // 記事ID → 引用しているコメントのID
+  quotedTalks: Record<string, string[]>; // 記事ID → 引用している会話の、コメントのID
   aiChats: Record<string, AiMessage[]>; // 「ID|ID」→ AIユーザーどうしのDM (続きを書くため)
   postDms: Record<string, AiMessage[]>; // 記事ID → 引用しているDM
   postDmPartners: Record<string, string>; // 記事ID → 人が引用したDMの相手のID
@@ -120,6 +121,7 @@ const initialSocial = (): Social => ({
   topicStock: [...firstWords],
   quotes: {},
   quotedComments: {},
+  quotedTalks: {},
   aiChats: {},
   postDms: {},
   postDmPartners: {},
@@ -418,6 +420,7 @@ export const removePostData = (postId: string) =>
     delete social.comments[postId];
     delete social.quotes[postId];
     delete social.quotedComments[postId];
+    delete social.quotedTalks[postId];
     delete social.postDms[postId];
     delete social.postDmPartners[postId];
     social.secretPosts = social.secretPosts.filter((id) => id !== postId);

@@ -20,7 +20,13 @@ import { noteImages } from "@/lib/imageNotes";
 import type { Quiet } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
-import { findComment, quoteOf, talkLines } from "@/lib/quotes";
+import {
+  findComment,
+  quotedPersonIds,
+  quotedTalkLines,
+  quoteOf,
+  talkLines,
+} from "@/lib/quotes";
 import { isSecret } from "@/lib/secret";
 import {
   commenterName,
@@ -56,6 +62,9 @@ export const findPost = async (postId: string) => {
     ? await prisma.post.findUnique({ where: { id: ref.postId }, select })
     : null;
   const comment = ref && findComment(social, ref);
+  const talkNames = ref?.talkIds
+    ? quotedPersonIds(social, ref).map((id) => toAuthor(social, id).name)
+    : [];
   const dm = social.postDms[postId];
   const card = toPostDm(social, postId);
   return {
@@ -76,6 +85,13 @@ export const findPost = async (postId: string) => {
             name: commenterName(social, comment),
             text: commentText(comment, social),
             lines: talkLines(social, quoted.id, comment.id),
+          },
+        }),
+        ...(talkNames.length > 0 && {
+          talk: {
+            name: talkNames.join("・"),
+            text: "",
+            lines: quotedTalkLines(social, ref!),
           },
         }),
       },

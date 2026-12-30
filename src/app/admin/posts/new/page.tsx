@@ -56,7 +56,9 @@ const NewPost: React.FC = () => {
       isSecret,
       ...(quoteUrl && {
         quoteId: params.get("quote"),
-        quoteCommentId: params.get("comment"),
+        ...(params.get("talk")
+          ? { quoteTalkIds: params.get("talk")!.split(",") }
+          : { quoteCommentId: params.get("comment") }),
       }),
       ...(dmUserId && {
         dm: { userId: dmUserId, messageIds: messages.split(",") },

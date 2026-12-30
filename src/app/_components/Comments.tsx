@@ -5,7 +5,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSpinner } from "@fortawesome/free-solid-svg-icons";
-import type { Comment } from "@/app/_types/User";
+import { talkQuoteLimit, type Comment } from "@/app/_types/User";
 import AuthorLine from "@/app/_components/AuthorLine";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import CommentForm, { type CommentDraft } from "@/app/_components/CommentForm";
@@ -16,9 +16,9 @@ import ReplyTargets from "@/app/_components/ReplyTargets";
 import { useIsOwner, useSession } from "@/app/_components/SessionProvider";
 import StickerImage from "@/app/_components/StickerImage";
 import { ErrorMessage } from "@/app/_components/Status";
-import { subButton } from "@/app/_components/styles";
+import { primaryButton, subButton } from "@/app/_components/styles";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
-import { quoteQuery } from "@/app/_utils/quoteQuery";
+import { quoteQuery, talkQuery } from "@/app/_utils/quoteQuery";
 import { activityEvent } from "@/app/_utils/useApi";
 
 // 開発モードでは useEffect が2回動くため、最初の依頼は使い回して1回にする
@@ -95,6 +95,7 @@ const Comments: React.FC<Props> = ({ postId, isMine, isSecret }) => {
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null); // 通知で知らされたコメント
   const confirm = useConfirm();
+  const [picked, setPicked] = useState<string[] | null>(null); // 引用する会話を選んでいる間、選んだコメント
   const [updateCount, setUpdateCount] = useState(0); // 増えたら、少し待って何回か取り直す
   const session = useSession();
   const myId = isOwner ? "owner" : `guest:${session?.id}`; // 自分のコメントの author.id
@@ -247,25 +248,79 @@ const Comments: React.FC<Props> = ({ postId, isMine, isSecret }) => {
     );
   };
 
+  const threads = toThreads(comments);
+  // 見えている順に並べる。選んだあとで消されたコメントは外す
+  const chosen = threads.filter((c) => picked?.includes(c.id));
+  const togglePick = (commentId: string) =>
+    setPicked((prev) =>
+      !prev || prev.includes(commentId)
+        ? (prev?.filter((id) => id !== commentId) ?? null)
+        : [...prev, commentId].slice(0, talkQuoteLimit),
+    );
+  const threadIds = (root: Comment) =>
+    threads
+      .filter((c) => rootOf(comments, c).id === root.id)
+      .map((c) => c.id)
+      .slice(0, talkQuoteLimit);
+
   return (
     <section id="comments" className="mt-8">
-      <h2 className="text-lg font-bold">コメント {comments.length}件</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">コメント {comments.length}件</h2>
+        {!isSecret && comments.length > 1 && (
+          <button
+            type="button"
+            aria-pressed={picked !== null}
+            onClick={() => {
+              setPicked(picked ? null : []);
+              setReplyingTo(null);
+            }}
+            className={cn(
+              smallButton,
+              picked && "bg-accent/15 font-bold text-accent",
+            )}
+          >
+            会話を引用
+          </button>
+        )}
+      </div>
       <CommentForm
         postId={postId}
         label="コメントを書く"
         onSubmit={(draft) => send(draft)}
       />
       <ul className="divide-y divide-line" aria-live="polite">
-        {toThreads(comments).map((comment) => (
+        {threads.map((comment) => (
           <li
             key={comment.id}
             id={`comment-${comment.id}`}
             className={cn(
-              "animate-rise rounded-lg pt-4 pb-2 transition-shadow duration-1000",
+              "relative animate-rise rounded-lg pt-4 pb-2 transition-shadow duration-1000",
               comment.replyTo && "ml-10",
               targetId === comment.id && "ring-2 ring-accent",
+              picked?.includes(comment.id) &&
+                "bg-accent/15 ring-4 ring-accent/15",
             )}
           >
+            {/* 選んでいる間は、コメントの全体が選ぶボタンになる */}
+            {picked && (
+              <button
+                type="button"
+                aria-label={`${comment.author.name}のコメントを選ぶ: ${comment.text || "画像・ステッカー"}`}
+                aria-pressed={picked.includes(comment.id)}
+                onClick={() => togglePick(comment.id)}
+                className="absolute inset-0 z-10 cursor-pointer rounded-lg"
+              />
+            )}
+            {picked && !comment.replyTo && threadIds(comment).length > 1 && (
+              <button
+                type="button"
+                onClick={() => setPicked(threadIds(comment))}
+                className={cn(subButton, "relative z-20 mb-3 text-sm")}
+              >
+                この会話をまとめて選ぶ
+              </button>
+            )}
             <AuthorLine
               author={comment.author}
               createdAt={comment.createdAt}
@@ -363,6 +418,33 @@ const Comments: React.FC<Props> = ({ postId, isMine, isSecret }) => {
         <div className="py-3 text-sm text-mute" role="status">
           <FontAwesomeIcon icon={faSpinner} className="mr-1.5 animate-spin" />
           {waitingCount > 0 ? "返事" : "コメント"}を待っています...
+        </div>
+      )}
+      {picked && (
+        <div className="sticky bottom-16 z-30 -mx-4 flex min-h-20 flex-wrap items-center gap-2 bg-ink px-4 py-3">
+          <p role="status" className="min-w-0 flex-1 text-sm text-mute">
+            {chosen.length === 0
+              ? `載せるコメントを押してください（${talkQuoteLimit}個まで）`
+              : `${chosen.length}個 選んでいます`}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPicked(null)}
+            className={subButton}
+          >
+            やめる
+          </button>
+          {chosen.length > 0 && (
+            <Link
+              href={`/admin/posts/new?${talkQuery(
+                postId,
+                chosen.map((c) => c.id),
+              )}`}
+              className={primaryButton}
+            >
+              投稿を書く
+            </Link>
+          )}
         </div>
       )}
       <ErrorMessage message={error} />

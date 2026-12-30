@@ -20,7 +20,7 @@ import { groupNames, isSameGroup } from "@/lib/groups";
 import {
   excerptOf,
   isSameQuote,
-  quotedPersonId,
+  quotedPersonIds,
   quoteOf,
   talkLines,
   threadOf,
@@ -91,13 +91,15 @@ type PostText = {
 };
 
 // 引用されたコメントと、その前後の会話
+// text が空なら、lines の会話を丸ごと引用している
 type Talk = { name: string; text: string; lines: string[] };
 
 const talkText = ({ name, text, lines }: Talk) => [
-  "その記事のコメント欄での会話:",
+  text
+    ? "その記事のコメント欄での会話:"
+    : "引用されている、その記事のコメント欄での会話:",
   ...lines,
-  "",
-  `引用されている、${name}のコメント: ${text}`,
+  ...(text ? ["", `引用されている、${name}のコメント: ${text}`] : []),
 ];
 
 // 引用のある記事に、だれがどう反応するかの説明
@@ -110,7 +112,7 @@ const quotedRule = ({ quoted, dm }: PostText) => {
   if (!quoted) return [];
   const name = quoted.talk?.name ?? quoted.authorName;
   return [
-    `この記事は、${quoted.talk ? `${name}のコメント` : `${name}の記事`}を引用した反応です。${name}がコメントするときは、自分の${quoted.talk ? "発言" : "記事"}を取り上げられた本人として答えます。`,
+    `この記事は、${quoted.talk ? `${name}の${quoted.talk.text ? "コメント" : "会話"}` : `${name}の記事`}を引用した反応です。${name}がコメントするときは、自分の${quoted.talk ? "発言" : "記事"}を取り上げられた本人として答えます。`,
   ];
 };
 
@@ -423,7 +425,7 @@ const pickQuoted = (
   if (Math.random() >= quoteRate) return null;
   // コメントの引用は、ここでは数えない
   const quotedIds = Object.entries(social.quotes)
-    .filter(([id]) => !social.quotedComments[id])
+    .filter(([id]) => !social.quotedComments[id] && !social.quotedTalks[id])
     .map(([, quotedId]) => quotedId);
   const candidates = recent.slice(0, 25).filter(
     ({ id }) =>
@@ -1597,9 +1599,10 @@ export const pickReaders = (
     .map((m) => m.id)
     .filter((id) => id !== authorId && !commenterIds.includes(id));
   const ref = quoteOf(social, postId);
-  const quotedPerson = ref && quotedPersonId(social, ref);
-  const quotedAuthorId =
-    quotedPerson && !commenterIds.includes(quotedPerson) ? quotedPerson : null;
+  // 会話の引用で大勢いるときも、来るのは4人まで
+  const quotedIds = (ref ? quotedPersonIds(social, ref) : [])
+    .filter((id) => id !== authorId && !commenterIds.includes(id))
+    .slice(0, 4);
   const dmIds = [
     ...(social.postDms[postId] ?? []).map((m) => m.userId),
     ...(social.postDmPartners[postId] ? [social.postDmPartners[postId]] : []),
@@ -1609,7 +1612,7 @@ export const pickReaders = (
     if (calledIds.includes(user.id)) score += 10; // @で呼ばれた人は必ず来る
     if (commenterIds.includes(user.id)) score -= 1; // もう書いた人は後回し
     // 引用された本人や、DMを載せられた相手も見に来る
-    if (user.id === quotedAuthorId || dmIds.includes(user.id)) score += 10;
+    if (quotedIds.includes(user.id) || dmIds.includes(user.id)) score += 10;
     if (fans.has(user.id)) score += 5; // 自分と関係のある話には、進んで来る
     if (isRelated(social, user.id, authorId)) score += 1.2;
     if (commenterIds.some((id) => isRelated(social, user.id, id))) score += 0.6;

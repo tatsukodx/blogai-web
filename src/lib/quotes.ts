@@ -1,5 +1,5 @@
 import type { Quote } from "@/app/_types/Post";
-import type { QuoteRef } from "@/app/_types/User";
+import { talkQuoteLimit, type QuoteRef } from "@/app/_types/User";
 import { findHashtags, splitLastHashtags } from "@/lib/hashtags";
 import { replaceImages } from "@/lib/postImages";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +31,12 @@ export const quoteOf = (social: Social, postId: string): QuoteRef | null => {
   const quotedId = social.quotes[postId];
   if (!quotedId) return null;
   const commentId = social.quotedComments[postId];
-  return { postId: quotedId, ...(commentId && { commentId }) };
+  const talkIds = social.quotedTalks[postId];
+  return {
+    postId: quotedId,
+    ...(commentId && { commentId }),
+    ...(talkIds && { talkIds }),
+  };
 };
 
 export const findComment = (
@@ -42,17 +47,27 @@ export const findComment = (
     ? social.comments[postId]?.find((c) => c.id === commentId)
     : undefined;
 
-// 引用された人のID。コメントの引用なら、そのコメントを書いた人
-export const quotedPersonId = (
+// 引用した会話のコメント。古い順
+export const findTalk = (
   social: Social,
-  ref: QuoteRef,
-): string | null => {
-  if (ref.commentId) return findComment(social, ref)?.userId ?? null;
-  return social.authors[ref.postId] ?? "owner";
+  { postId, talkIds = [] }: QuoteRef,
+): StoredComment[] =>
+  (social.comments[postId] ?? []).filter((c) => talkIds.includes(c.id));
+
+// 引用された人たちのID。コメントや会話の引用なら、それを書いた人
+export const quotedPersonIds = (social: Social, ref: QuoteRef): string[] => {
+  if (ref.talkIds) {
+    return [...new Set(findTalk(social, ref).map((c) => c.userId))];
+  }
+  if (ref.commentId) {
+    const comment = findComment(social, ref);
+    return comment ? [comment.userId] : [];
+  }
+  return [social.authors[ref.postId] ?? "owner"];
 };
 
-const refKey = ({ postId, commentId = "" }: QuoteRef) =>
-  `${postId}:${commentId}`;
+const refKey = ({ postId, commentId = "", talkIds = [] }: QuoteRef) =>
+  `${postId}:${commentId}:${talkIds.join(",")}`;
 export const isSameQuote = (a: QuoteRef, b: QuoteRef) =>
   refKey(a) === refKey(b);
 
@@ -91,6 +106,16 @@ export const loadQuotes = async (
             }
           : null,
       }),
+      ...(ref.talkIds && {
+        talk: findTalk(social, ref).map((c) => ({
+          id: c.id,
+          text: c.text,
+          ...(c.image && { image: c.image }),
+          ...toStickerView(social, c.sticker),
+          author: toAuthor(social, c.userId, c.guestName),
+          toNames: namesTo(social, social.comments[post.id] ?? [], c),
+        })),
+      }),
     };
   };
 };
@@ -115,6 +140,27 @@ export const checkQuote = async (
   return (await prisma.post.count({ where: { id: postId } })) > 0 ? ref : null;
 };
 
+// 送られてきた、引用する会話を確かめる。同じ記事のコメントが2つ以上、上限までなければ null
+export const checkTalk = async (
+  social: Social,
+  postId: unknown,
+  commentIds: unknown,
+  viewerId: string,
+): Promise<QuoteRef | null> => {
+  const ref = await checkQuote(social, postId, undefined, viewerId, false);
+  if (!ref || !Array.isArray(commentIds)) return null;
+  const ids = new Set(commentIds);
+  if (ids.size < 2 || ids.size > talkQuoteLimit) return null;
+  const talkIds = (social.comments[ref.postId] ?? [])
+    .map((c) => c.id)
+    .filter((id) => ids.has(id));
+  return talkIds.length === ids.size ? { ...ref, talkIds } : null;
+};
+
+// 引用した会話を、AIに渡す文章にする
+export const quotedTalkLines = (social: Social, ref: QuoteRef): string[] =>
+  findTalk(social, ref).map((c) => talkLine(social, ref.postId, c));
+
 // コメントが入っている会話 (いちばん上のコメントと、それに続く返信の全部)
 export const threadOf = (
   social: Social,
@@ -132,18 +178,31 @@ export const threadOf = (
   return comments.filter((c) => rootIdOf(c) === rootId);
 };
 
+// 返信先の人たちの名前
+const namesTo = (
+  social: Social,
+  comments: StoredComment[],
+  comment: StoredComment,
+): string[] => {
+  const names = [comment.replyTo, ...(comment.alsoTo ?? [])].flatMap((id) => {
+    const target = comments.find((c) => c.id === id);
+    return target ? [commenterName(social, target)] : [];
+  });
+  return [...new Set(names)];
+};
+
 // 「（A、Bへ）」のような、返信先の書き方。返信でなければ空
 export const toWhom = (
   social: Social,
   comments: StoredComment[],
   comment: StoredComment,
 ) => {
-  const names = [comment.replyTo, ...(comment.alsoTo ?? [])].flatMap((id) => {
-    const target = comments.find((c) => c.id === id);
-    return target ? [commenterName(social, target)] : [];
-  });
-  return names.length > 0 ? `（${[...new Set(names)].join("、")}へ）` : "";
+  const names = namesTo(social, comments, comment);
+  return names.length > 0 ? `（${names.join("、")}へ）` : "";
 };
+
+const talkLine = (social: Social, postId: string, c: StoredComment) =>
+  `- ${commenterName(social, c)}${toWhom(social, social.comments[postId] ?? [], c)}: ${commentText(c, social)}`;
 
 const maxTalkLines = 12;
 
@@ -161,8 +220,5 @@ export const talkLines = (
   );
   return thread
     .slice(start, start + maxTalkLines)
-    .map(
-      (c) =>
-        `- ${commenterName(social, c)}${toWhom(social, thread, c)}: ${commentText(c, social)}`,
-    );
+    .map((c) => talkLine(social, postId, c));
 };

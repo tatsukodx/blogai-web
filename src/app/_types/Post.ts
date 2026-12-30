@@ -15,6 +15,15 @@ export type Quote = {
     sticker?: StickerView | null;
     author: Author;
   } | null;
+  // コメント欄の会話の引用のときだけ入る。消されたコメントは抜ける
+  talk?: {
+    id: string;
+    text: string;
+    image?: string;
+    sticker?: StickerView | null;
+    author: Author;
+    toNames: string[]; // 返信先の人の名前
+  }[];
 };
 
 // 記事に引用されたDM

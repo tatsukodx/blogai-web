@@ -1,7 +1,7 @@
 import type { StoredNotice } from "@/app/_types/Notice";
 import { findMentions } from "@/lib/mentions";
 import { activeUsers } from "@/lib/appear";
-import { quotedPersonId, quoteOf } from "@/lib/quotes";
+import { quotedPersonIds, quoteOf } from "@/lib/quotes";
 import { canSee } from "@/lib/secret";
 import { isReplyTo, type Social, type StoredComment } from "@/lib/social";
 
@@ -140,15 +140,17 @@ export const addPostMentions = (
 // 記事を引用された人に知らせる。押すと、引用した側の記事が開く
 export const addQuoteNotice = (social: Social, postId: string) => {
   const ref = quoteOf(social, postId);
-  const receiverId = ref && quotedPersonId(social, ref);
-  if (!receiverId) return;
+  if (!ref) return;
   const actorId = social.authors[postId] ?? "owner";
-  add(
-    social,
-    receiverId,
-    { kind: "quote", postId, ...(ref.commentId && { isMyComment: true }) },
-    actorId,
-  );
+  const isMyComment = !!ref.commentId || !!ref.talkIds;
+  for (const receiverId of quotedPersonIds(social, ref)) {
+    add(
+      social,
+      receiverId,
+      { kind: "quote", postId, ...(isMyComment && { isMyComment }) },
+      actorId,
+    );
+  }
 };
 
 // ---- いいねの数をそろえる ----

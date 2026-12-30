@@ -7,7 +7,7 @@ import { errorResponse, readJson } from "@/lib/apiError";
 import { copyDm } from "@/lib/dmQuote";
 import { ensureGuest } from "@/lib/guests";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
-import { checkQuote } from "@/lib/quotes";
+import { checkQuote, checkTalk } from "@/lib/quotes";
 import {
   readSocial,
   removePostData,
@@ -20,7 +20,9 @@ import { parsePostInput, validatePost } from "@/lib/validators";
 export const POST = async (req: Request) => {
   const body = await readJson(req);
   const input = parsePostInput(body);
-  const { quoteId, quoteCommentId, dm, isSecret } = (body ?? {}) as {
+  const { quoteId, quoteCommentId, quoteTalkIds, dm, isSecret } = (body ??
+    {}) as {
+    quoteTalkIds?: unknown; // 引用する会話の、コメントのID
     isSecret?: unknown;
     quoteId?: unknown;
     quoteCommentId?: unknown;
@@ -37,13 +39,20 @@ export const POST = async (req: Request) => {
     const quote =
       quoteId === undefined
         ? null
-        : await checkQuote(
-            await readSocial(),
-            quoteId,
-            quoteCommentId,
-            viewerIdOf(session),
-            false,
-          );
+        : quoteTalkIds === undefined
+          ? await checkQuote(
+              await readSocial(),
+              quoteId,
+              quoteCommentId,
+              viewerIdOf(session),
+              false,
+            )
+          : await checkTalk(
+              await readSocial(),
+              quoteId,
+              quoteTalkIds,
+              viewerIdOf(session),
+            );
     if (quoteId !== undefined && !quote) {
       return errorResponse("引用するものが見つかりません", 404);
     }
@@ -83,6 +92,7 @@ export const POST = async (req: Request) => {
           if (quote.commentId) {
             social.quotedComments[post.id] = quote.commentId;
           }
+          if (quote.talkIds) social.quotedTalks[post.id] = quote.talkIds;
           addQuoteNotice(social, post.id);
         }
         if (copied) {

@@ -108,8 +108,12 @@ export type Comment = {
   toNames: string[]; // 返信先の人の名前 (何人かにまとめて返信できる)
 };
 
-// 引用するもの。commentId があればコメント、なければ記事
-export type QuoteRef = { postId: string; commentId?: string };
+// 引用するもの。commentId があればコメント1つ、talkIds があればコメント欄の会話、なければ記事
+export type QuoteRef = {
+  postId: string;
+  commentId?: string;
+  talkIds?: string[];
+};
 
 // DM の1つの吹き出し
 export type Message = {
@@ -145,6 +149,7 @@ export type DmList = {
   conversations: Conversation[];
 };
 
+export const talkQuoteLimit = 10; // 記事に載せられる、会話のコメントの数
 export const dmQuoteLimit = 10; // 記事に載せられるDMの吹き出しの数
 
 export const userLimits = {
