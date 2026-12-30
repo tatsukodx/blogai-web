@@ -1,12 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faChevronRight,
   faCircleUser,
   faClock,
+  faStopwatch,
   faHashtag,
   faNewspaper,
   faPeopleGroup,
@@ -17,8 +19,9 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import { useIsOwner } from "@/app/_components/SessionProvider";
-import type { AutoPostStatus } from "@/app/_types/AutoPost";
-import { apiFetch } from "@/app/_utils/apiClient";
+import { postIntervalLimits, type AutoPostStatus } from "@/app/_types/AutoPost";
+import { ErrorMessage } from "@/app/_components/Status";
+import { apiFetch, toMessage } from "@/app/_utils/apiClient";
 import { timeAgo } from "@/app/_utils/timeAgo";
 import { forgetAll, useApi } from "@/app/_utils/useApi";
 
@@ -78,7 +81,7 @@ const describe = ({ autoPost, nextPostAt, last }: AutoPostStatus) => {
   if (last) return `${timeAgo(last.at)}に${last.userName}が投稿しました`;
   return nextPostAt === 0
     ? "まもなく始まります"
-    : "サイトを開いている間、3〜5分に1回";
+    : "サイトを開いている間、投稿します";
 };
 
 // 自動投稿の ON / OFF
@@ -119,6 +122,86 @@ const AutoPostRow: React.FC = () => {
           <span className="block size-5 rounded-full bg-white shadow" />
         </span>
       </label>
+    </li>
+  );
+};
+
+const isInterval = (value: number) =>
+  Number.isInteger(value) &&
+  value >= postIntervalLimits.min &&
+  value <= postIntervalLimits.max;
+
+// 自動投稿の間隔 (分)。書きかえると「保存」が出る
+const IntervalRow: React.FC = () => {
+  const { data, setData } = useApi<AutoPostStatus>("/api/activity", true);
+  const [draft, setDraft] = useState<string | null>(null); // 書きかけの数字
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!data) return null;
+  const text = draft ?? String(data.postInterval);
+  const value = Number(text);
+  const isValid = isInterval(value);
+  const isChanged = text !== String(data.postInterval);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValid || !isChanged) return;
+    setIsSaving(true);
+    setError(null);
+    try {
+      await apiFetch("/api/activity", "PUT", { postInterval: value });
+      setData((prev) => prev && { ...prev, postInterval: value });
+      setDraft(null);
+    } catch (e) {
+      setError(toMessage(e));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <li>
+      <form
+        onSubmit={save}
+        noValidate
+        className="flex flex-wrap items-center gap-3 px-4 py-3"
+      >
+        <RowText
+          icon={faStopwatch}
+          color="bg-teal-300"
+          label="投稿の間隔"
+          note={
+            isValid
+              ? `${Math.round(value * 0.8)}〜${Math.round(value * 1.2)}分に1回`
+              : `${postIntervalLimits.min}〜${postIntervalLimits.max}分で入力してください`
+          }
+        />
+        <span className="flex shrink-0 items-center gap-2">
+          <input
+            type="number"
+            inputMode="numeric"
+            aria-label="投稿の間隔（分）"
+            min={postIntervalLimits.min}
+            max={postIntervalLimits.max}
+            value={text}
+            onChange={(e) => setDraft(e.target.value)}
+            className="w-18 rounded-lg border border-line bg-ink px-2 py-1.5 text-right"
+          />
+          分
+        </span>
+        {isChanged && (
+          <div className="flex basis-full">
+            <button
+              type="submit"
+              disabled={!isValid || isSaving}
+              className="ml-auto cursor-pointer rounded-full bg-accent px-3 py-1.5 text-sm font-bold text-ink disabled:opacity-50"
+            >
+              保存
+            </button>
+          </div>
+        )}
+        <ErrorMessage message={error} />
+      </form>
     </li>
   );
 };
@@ -178,6 +261,7 @@ const Page: React.FC = () => {
       {isOwner && (
         <Group title="投稿">
           <AutoPostRow />
+          <IntervalRow />
           <LinkRow
             href="/admin/posts"
             icon={faNewspaper}

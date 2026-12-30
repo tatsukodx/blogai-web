@@ -21,6 +21,8 @@ const imageModels = [
 
 // Gemini の無料分を使い切ったときの予備。同じキーで使えて、無料の回数が別に数えられる
 const spareModels = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+const spareTimeout = 90_000; // 1回の返事を待つ時間 (ミリ秒)。書くのがゆっくりなので長めにする
+const spareTime = 150_000; // 待ち直しもふくめて、予備に使う時間 (ミリ秒)
 
 // 1日の分を使い切ったモデルを、いつまで試さずに飛ばすか
 const restUntil = new Map<string, number>();
@@ -158,39 +160,24 @@ export const generateJson = async (
       },
     });
 
-  const askSpare = async (model: string) => {
+  const askSpare = async (model: string, limit: number) => {
     const response = await callModel(
       model,
       apiKey,
       spareBody(jsonConfig),
-      60_000,
+      limit,
     );
     if (response.status !== 400) return response;
     // 形の指定が使えないと断られたら、文章での指示だけにして、もう一度聞く
     console.warn(`${model}:`, (await response.text()).slice(0, 300));
-    return callModel(model, apiKey, spareBody({}), 60_000);
+    return callModel(model, apiKey, spareBody({}), limit);
   };
 
-  const timeout = hasImages ? 40_000 : 30_000; // この時間 (ミリ秒) で打ち切る
   // 全部のモデルが休み中だったときのための、最初の値
   let status = 429;
   let detail = "PerDay";
-  for (const model of [...(hasImages ? imageModels : models), ...spareModels]) {
-    if ((restUntil.get(model) ?? 0) > Date.now()) continue;
-    const isSpare = spareModels.includes(model);
-    const response = isSpare
-      ? await askSpare(model)
-      : await callModel(model, apiKey, body, timeout);
-    if (response.ok) {
-      const reply = readJson((await response.json()) as GeminiResponse);
-      if (isSpare) {
-        console.info(`予備の ${model} が返事をしました`);
-        if (typeof reply === "object" && reply !== null) {
-          gemmaReplies.add(reply);
-        }
-      }
-      return reply;
-    }
+  const isResting = (model: string) => (restUntil.get(model) ?? 0) > Date.now();
+  const noteFailure = async (model: string, response: Response) => {
     status = response.status;
     detail = await response.text();
     console.warn(`${model}:`, status, detail.slice(0, 300));
@@ -198,19 +185,62 @@ export const generateJson = async (
     if (status === 429 && /PerDay/i.test(detail)) {
       restUntil.set(model, Date.now() + restTime);
     }
-    // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害 なら、次のモデルを試す
-    if (!isSpare && status !== 429 && status !== 404 && status < 500) break;
+    // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害 なら、ほかで試す意味がある
+    return status === 429 || status === 404 || status >= 500;
+  };
+
+  const timeout = hasImages ? 40_000 : 30_000; // この時間 (ミリ秒) で打ち切る
+  let canUseSpare = true;
+  for (const model of hasImages ? imageModels : models) {
+    if (isResting(model)) continue;
+    const response = await callModel(model, apiKey, body, timeout);
+    if (response.ok) {
+      return readJson((await response.json()) as GeminiResponse);
+    }
+    canUseSpare = await noteFailure(model, response);
+    if (!canUseSpare) break;
+  }
+
+  // 予備は、1分間に読める量が少なく、混雑もしやすい。だめなら少し待って、また頼む
+  const deadline = Date.now() + spareTime;
+  while (canUseSpare) {
+    for (const model of spareModels) {
+      const left = deadline - Date.now();
+      if (isResting(model) || left < 5000) continue;
+      const response = await askSpare(model, Math.min(left, spareTimeout));
+      if (response.ok) {
+        const reply = readJson((await response.json()) as GeminiResponse);
+        console.info(`予備の ${model} が返事をしました`);
+        if (typeof reply === "object" && reply !== null) {
+          gemmaReplies.add(reply);
+        }
+        return reply;
+      }
+      await noteFailure(model, response);
+    }
+    // 何秒待てばいいかは、返事に書いてあることが多い
+    const told = Number(/"retryDelay":\s*"([\d.]+)s"/.exec(detail)?.[1]);
+    const pause = status === 429 ? (told || 15) * 1000 + 500 : 4000;
+    if (spareModels.every(isResting)) break;
+    if (Date.now() + pause + 10_000 > deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, pause));
   }
 
   if (status === 429) {
     throw new GeminiError(
       /PerDay/i.test(detail)
-        ? "Geminiの今日の無料分を使い切りました。日本時間の夕方（16〜17時）に戻ります"
+        ? "Geminiの今日の無料分を使い切りました。日本時間の夕方（16〜17時ごろ）に戻ります"
         : "AIの利用回数の上限に達しました。時間をおいて試してください",
       429,
     );
   }
-  if (status === 503 || status === 504) {
+  if (status === 504) {
+    throw new GeminiError(
+      "AIの返事が時間内に終わりませんでした。もう一度試してください",
+      503,
+    );
+  }
+  if (status === 500 || status === 503) {
     throw new GeminiError(
       "AIが混み合っています。少し待ってから試してください",
       503,

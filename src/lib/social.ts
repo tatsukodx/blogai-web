@@ -78,6 +78,7 @@ export type Social = {
   postDmPartners: Record<string, string>; // 記事ID → 人が引用したDMの相手のID
   stickers: StoredSticker[]; // みんなが登録したステッカー (古い順)
   autoPost: boolean;
+  postInterval: number; // 自動投稿の間隔 (分)
   nextPostAt: number; // 次に自動投稿をする時刻
   lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
@@ -119,6 +120,7 @@ const initialSocial = (): Social => ({
   postDmPartners: {},
   stickers: [],
   autoPost: true,
+  postInterval: 5,
   nextPostAt: 0,
   lastAutoPost: null,
   nextPastAt: 0,

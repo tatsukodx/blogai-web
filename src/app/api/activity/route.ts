@@ -1,4 +1,4 @@
-import type { AutoPostStatus } from "@/app/_types/AutoPost";
+import { postIntervalLimits, type AutoPostStatus } from "@/app/_types/AutoPost";
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
 import { addPastComments, continueTalk, finishAiPost } from "@/lib/addComments";
@@ -15,8 +15,9 @@ import { readSocial, updateSocial, type Social } from "@/lib/social";
 const recentPosts = 20; // いいねが付きやすい、新しい記事の数
 export const dynamic = "force-dynamic";
 
-// 自動投稿の間隔。毎回3〜5分のどこかにする
-const nextInterval = () => (3 + Math.random() * 2) * 60 * 1000;
+// 次の自動投稿までの時間。設定した分数から、毎回 -20%〜+20% ずらす
+const nextInterval = ({ postInterval }: Social) =>
+  postInterval * (0.8 + Math.random() * 0.4) * 60 * 1000;
 
 // 過去の記事にコメントしに行く間隔。毎回15〜30分のどこかにする
 const nextPastInterval = () => (15 + Math.random() * 15) * 60 * 1000;
@@ -59,10 +60,12 @@ const saveResult = (userName: string, error: string | null) =>
 // [GET] /api/activity 自動投稿が ON かどうかと、最後の結果
 export const GET = async () => {
   try {
-    const { autoPost, nextPostAt, lastAutoPost } = await readSocial();
+    const { autoPost, nextPostAt, postInterval, lastAutoPost } =
+      await readSocial();
     return NextResponse.json({
       autoPost,
       nextPostAt,
+      postInterval,
       last: lastAutoPost,
     } satisfies AutoPostStatus);
   } catch (e) {
@@ -71,20 +74,39 @@ export const GET = async () => {
   }
 };
 
-// [PUT] /api/activity 自動投稿の ON / OFF を切り替える
+// [PUT] /api/activity 自動投稿の ON / OFF か、間隔 (分) を変える
 export const PUT = async (req: Request) => {
   const denied = await denyUnlessOwner();
   if (denied) return denied;
-  const body = (await readJson(req)) as { autoPost?: unknown } | null;
-  const autoPost = body?.autoPost;
-  if (typeof autoPost !== "boolean") {
+  const { autoPost, postInterval } = ((await readJson(req)) ?? {}) as {
+    autoPost?: unknown;
+    postInterval?: unknown;
+  };
+  if (typeof autoPost !== "boolean" && typeof postInterval !== "number") {
     return errorResponse("リクエストの形式が正しくありません", 400);
+  }
+  const { min, max } = postIntervalLimits;
+  if (
+    typeof postInterval === "number" &&
+    !(
+      Number.isInteger(postInterval) &&
+      postInterval >= min &&
+      postInterval <= max
+    )
+  ) {
+    return errorResponse(`間隔は${min}〜${max}分で入力してください`, 400);
   }
   try {
     await updateSocial((social) => {
-      social.autoPost = autoPost;
+      if (typeof autoPost === "boolean") social.autoPost = autoPost;
+      if (typeof postInterval === "number") {
+        social.postInterval = postInterval;
+        // 次の投稿も、前の投稿から新しい間隔で数え直す
+        const lastAt = Date.parse(social.lastAutoPost?.at ?? "") || Date.now();
+        social.nextPostAt = lastAt + nextInterval(social);
+      }
     });
-    return NextResponse.json({ autoPost });
+    return NextResponse.json({ msg: "設定を変えました" });
   } catch (e) {
     console.error(e);
     return errorResponse("設定の変更に失敗しました", 500);
@@ -145,7 +167,7 @@ export const POST = async () => {
           posts.map(({ id }) => social.authors[id]),
         );
         // 書く前に記録して、同時に2回投稿されるのを防ぐ
-        social.nextPostAt = now + nextInterval();
+        social.nextPostAt = now + nextInterval(social);
       }
       // 3. 投稿しない回なら、ときどき過去の記事にコメントしに行く
       const canVisit =

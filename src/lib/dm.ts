@@ -244,7 +244,9 @@ export const receiveDm = async (
 // ---- 向こうから話しかける ----
 
 const minute = 60 * 1000;
-const maxWaiting = 4; // 返事をしていない「向こうからのDM」がこの数あれば、もう送らない
+const maxUnread = 8; // まだ読んでいない「向こうからのDM」がこの数あれば、もう送らない
+const waitingTime = 6 * 60 * minute; // 返事が無い人が、次にまた話しかけるまでの時間
+const retryTime = 3 * minute; // AIの混雑などで書けなかったとき、次に試すまでの時間
 // 次に話しかけるまでの時間。15〜40分のどこか
 const nextInterval = () => (15 + Math.random() * 25) * minute;
 const firstInterval = () => (2 + Math.random() * 3) * minute; // 初めての人は2〜5分
@@ -268,13 +270,17 @@ export const pickDmSender = (
   const lastOf = (userId: string) =>
     getChat(social, viewerId, userId).messages.at(-1);
   const ageOf = (message: Message) => now - Date.parse(message.createdAt);
-  // 話しかけたまま、1日以内で返事をもらっていない人
+  // 話しかけたばかりで、まだ返事をもらっていない人
   const isWaiting = (userId: string) => {
     const last = lastOf(userId);
-    return !!last?.isFirst && ageOf(last) < 24 * 60 * minute;
+    return !!last?.isFirst && ageOf(last) < waitingTime;
   };
   const users = activeUsers(social).map((u) => u.id);
-  if (users.filter(isWaiting).length >= maxWaiting) return null;
+  // 読んだものは数えない。返事をしなくても、読んでいればまた届く
+  const unread = users.filter(
+    (id) => lastOf(id)?.isFirst && isUnread(getChat(social, viewerId, id)),
+  );
+  if (unread.length >= maxUnread) return null;
 
   const candidates = users.filter((id) => {
     const last = lastOf(id);
@@ -301,5 +307,8 @@ export const sendFirstDm = async (
     await receiveDm(viewerId, userId, true);
   } catch (e) {
     console.warn("向こうからのDM:", e instanceof Error ? e.message : e);
+    await updateSocial((social) => {
+      social.nextDmAt[viewerId] = Date.now() + retryTime;
+    }).catch(console.error);
   }
 };
