@@ -1277,6 +1277,12 @@ const rosterLines = (user: User, social: Social, excludedIds: string[]) =>
     });
 
 // DM の返事か、最初のひとことを書いてもらう
+// DMで画像を送る理由。AIに、本文より先に決めてもらう
+const imageUses = ["none", "asked", "show"];
+const imageRest = 12; // 頼まれずに画像を送ったあと、次に送るまでに間に入るメッセージの数
+const imageWords =
+  /画像|写真|写メ|見せ|見たい|見して|撮|絵|イラスト|送って|送れ/;
+
 export const writeDm = async (request: DmRequest) => {
   const { user, viewerId, history, social, isFirst, images } = request;
   const { quoteNotes, candidates, mustQuote } = request;
@@ -1318,6 +1324,17 @@ export const writeDm = async (request: DmRequest) => {
 
   const stickers = offerStickers(social, dmStickerRate, "貼るときだけ");
   const reactable = isFirst ? null : stickerChoices(social);
+  // 頼まれていない画像は、最近送ったばかりなら送らない
+  const canShow = !history.slice(-imageRest).some((m) => !m.isMine && m.image);
+  // 前の画像を送ったあとの、相手の最近のメッセージに、画像を頼む言葉があるか
+  const lastSent = history.findLastIndex((m) => !m.isMine && m.image);
+  const isAsked =
+    !isFirst &&
+    history
+      .slice(lastSent + 1)
+      .filter((m) => m.isMine)
+      .slice(-3)
+      .some((m) => imageWords.test(m.text));
   const instruction = [
     `あなたは次の人物になりきって、${isOwner ? "ブログの管理人" : "このブログをよく見に来る人"}「${name}」とDM（1対1のメッセージ）をしています。`,
     `名前: ${user.name}`,
@@ -1381,13 +1398,18 @@ export const writeDm = async (request: DmRequest) => {
       : []),
     ...(request.canSendImage
       ? [
-          "imagePrompt は、あなたが画像を1枚送るときに書きます。画像は messages と一緒に、すぐ相手へ届きます。",
-          `${name}に「画像を送って」「見せて」「写真ちょうだい」などと頼まれたら、必ず imagePrompt を書いて送ってください。渋る・言い訳する・あとで送ると言う・送れないと言うことはしません。人見知りや面倒くさがりの人でも、照れたり文句を言ったりしながら、ちゃんと送ります。何の画像かを言われなければ、今いる場所や手元にある物から、あなたらしいものを選びます。`,
+          "画像は、必要なときだけ送れます。まず imageUse で、送るかどうかを決めます。ふだんの会話は「none」です。",
+          `- none: 送らない。あいさつ、相づち、質問への答え、気持ちや考えの話、相談など、文字で足りるとき。ほとんどがこれです。\n- asked: ${name}が、今、画像を頼んでいるとき。\n${
+            canShow
+              ? "- show: 頼まれていないが、見せたい物が話の中心で、文字だけでは伝わらないとき（できあがった料理、見つけためずらしい物、目の前の景色など）。迷ったら none にします。"
+              : "- show: 少し前に画像を送ったばかりなので、今回は選べません。"
+          }`,
+          "none のときは、imagePrompt を空の文字にし、画像を送ったような言い方もしません。それ以外のときは、送る画像の説明を imagePrompt に書きます。画像は messages と一緒に、すぐ相手へ届きます。",
+          `${name}に「画像を送って」「見せて」「写真ちょうだい」などと頼まれたら、必ず asked にして送ってください。渋る・言い訳する・あとで送ると言う・送れないと言うことはしません。人見知りや面倒くさがりの人でも、照れたり文句を言ったりしながら、ちゃんと送ります。何の画像かを言われなければ、今いる場所や手元にある物から、あなたらしいものを選びます。`,
           "前のやりとりで断っていたり、送れないと言っていたりしても、今は送れます。前の断りには合わせないでください。",
-          "頼まれていないときは、食べもの・景色・作ったもの・見つけたものの話で、見せたほうが自然なときだけ書き、それ以外は空の文字にします。画像を送るような言い方をしたのに、imagePrompt を空にすることはしません。",
           "imagePrompt には、見せたいものの説明を、英語で2〜4文書きます。",
           ...snapshotRules(),
-          "画像にできるのは、物・食べもの・風景・動物・植物・道具だけです。人物、人影、顔、既存の作品のキャラクター、作品や会社の名前、ロゴ、文字は入れないでください。怖いものや性的なものも禁止です。自分や人の写真を頼まれたら、顔や姿は写せないことをひとことで正直に言い、断るだけで終わらせずに、今いる場所・持ち物・好きな物など、あなたの様子が伝わる画像を必ず送ってください。",
+          "画像にできるのは、物・食べもの・風景・動物・植物・道具だけです。人物、人影、顔、既存の作品のキャラクター、作品や会社の名前、ロゴ、文字は入れないでください。怖いものや性的なものも禁止です。自分や人の写真を頼まれたら、顔や姿は写せないことをひとことで正直に言い、断るだけで終わらせずに、今いる場所・持ち物・好きな物など、あなたの様子が伝わる画像を送ってください。",
         ]
       : [
           "今日は、画像を作れる分を使い切っていて、送れません。頼まれたら、別の言い訳をせず、「今日の分の画像は使い切ったので、朝9時を過ぎたらまた送れる」と、あなたの口調で正直に伝えてください。",
@@ -1434,6 +1456,10 @@ export const writeDm = async (request: DmRequest) => {
       type: "OBJECT",
       properties: {
         ...(candidates.length > 0 && { quote: { type: "INTEGER" } }),
+        // 文章より先に決めないと、書いたあとで画像を付けたがる
+        ...(request.canSendImage && {
+          imageUse: { type: "STRING", enum: imageUses },
+        }),
         messages: strings,
         ...(stickers && { sticker: { type: "STRING" } }),
         ...(reactable && { reaction: { type: "STRING" } }),
@@ -1444,7 +1470,7 @@ export const writeDm = async (request: DmRequest) => {
         ...(candidates.length > 0 ? ["quote"] : []),
         "messages",
         ...(images.length > 0 ? ["imageNotes"] : []),
-        ...(request.canSendImage ? ["imagePrompt"] : []),
+        ...(request.canSendImage ? ["imageUse"] : []),
       ],
     },
     images,
@@ -1461,6 +1487,9 @@ export const writeDm = async (request: DmRequest) => {
   if (texts.length === 0) {
     throw new GeminiError("AIの返事を読み取れませんでした", 502);
   }
+  // 頼まれたと言っていても、頼む言葉が見あたらなければ、頼まれていない扱いにする
+  const sendsImage =
+    request.canSendImage && result?.imageUse !== "none" && (isAsked || canShow);
   return {
     texts,
     mark: gemmaMark(result),
@@ -1469,7 +1498,7 @@ export const writeDm = async (request: DmRequest) => {
     reaction: reactable?.idOf(result?.reaction) ?? "",
     imageNotes: stringsOf(result?.imageNotes).map((n) => n.slice(0, 300)),
     imagePrompt:
-      request.canSendImage && typeof result?.imagePrompt === "string"
+      sendsImage && typeof result?.imagePrompt === "string"
         ? result.imagePrompt.trim().slice(0, 1000)
         : "",
   };
