@@ -20,7 +20,7 @@ export const tabsOf = ({ role, id }: TabSession) => [
 
 // 今の画面が、左から何番目のタブか。どのタブでもない画面 (設定など) は -1
 export const tabIndexOf = (session: TabSession, pathname: string) => {
-  if (pathname.startsWith("/posts/")) return 0;
+  if (pathname.startsWith("/posts/") || pathname === "/shorts") return 0;
   return tabsOf(session).findIndex(
     ({ href }) =>
       pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)),

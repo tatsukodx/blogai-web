@@ -1,29 +1,45 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/apiError";
+import { errorResponse, readJson } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
-import { toggleId, updateSocial } from "@/lib/social";
+import { idsForPost, parseReaction, react, toReactions } from "@/lib/reactions";
+import { readSocial, updateSocial } from "@/lib/social";
+import { findSticker } from "@/lib/stickers";
 
 type Context = { params: Promise<{ id: string }> };
 
-// [POST] /api/posts/[id]/like 記事にいいねする (もう一度送ると取り消す)
-export const POST = async (_req: Request, { params }: Context) => {
+// [POST] /api/posts/[id]/like 記事にリアクションする。sticker が null なら外す
+export const POST = async (req: Request, { params }: Context) => {
   const { id } = await params;
+  const sticker = parseReaction(await readJson(req));
+  if (sticker === undefined) {
+    return errorResponse("リクエストの形式が正しくありません", 400);
+  }
   const viewerId = await getViewerId();
   try {
     if (!(await prisma.post.count({ where: { id } }))) {
       return errorResponse("投稿記事が見つかりませんでした", 404);
     }
-    const likes = await updateSocial(
-      (social) =>
-        (social.likes[id] = toggleId(social.likes[id] ?? [], viewerId)),
-    );
-    return NextResponse.json({
-      liked: likes.includes(viewerId),
-      likeCount: likes.length,
+    if (sticker && !findSticker(await readSocial(), sticker)) {
+      return errorResponse("そのステッカーは、もう消されています", 404);
+    }
+    const reactions = await updateSocial((social) => {
+      const { likes, choices } = react(
+        {
+          likes: social.likes[id] ?? [],
+          choices: social.reactions[id] ?? {},
+        },
+        viewerId,
+        sticker,
+      );
+      social.likes[id] = likes;
+      social.reactions[id] = choices;
+      const aiIds = idsForPost(social, choices);
+      return toReactions(social, id, likes, choices, viewerId, aiIds);
     });
+    return NextResponse.json(reactions);
   } catch (e) {
     console.error(e);
-    return errorResponse("いいねに失敗しました", 500);
+    return errorResponse("リアクションに失敗しました", 500);
   }
 };

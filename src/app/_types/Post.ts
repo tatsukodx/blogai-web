@@ -1,5 +1,5 @@
 import type { Category } from "./Category";
-import type { StickerView } from "./Sticker";
+import type { ReactionView, StickerView } from "./Sticker";
 import type { Author, Mention } from "./User";
 
 // 引用された記事 (かコメント) の、枠に出す分だけの情報
@@ -17,10 +17,15 @@ export type Quote = {
   } | null;
 };
 
-// 記事に引用された、AIユーザーどうしのDM
+// 記事に引用されたDM
 export type PostDm = {
   members: Author[]; // 1人目が記事を書いた人
-  messages: { isAuthor: boolean; text: string }[];
+  messages: {
+    isAuthor: boolean;
+    text: string;
+    image?: string;
+    sticker?: StickerView | null;
+  }[];
 };
 
 export type Post = {
@@ -37,8 +42,9 @@ export type Post = {
   author: Author;
   canEdit: boolean; // 見ている人が、直したり消したりできるか
   mentions: Mention[]; // 本文の中で「@名前」と呼ばれた人
-  likeCount: number;
-  liked: boolean; // 自分がいいねしたか
-  likedBy: string[]; // いいねしたユーザーの名前
+  reactions: ReactionView[];
   commentCount: number;
 };
+
+// プロフィールに出す、書いた記事の数ともらったリアクションの数
+export type PostStats = { postCount: number; reactionCount: number };

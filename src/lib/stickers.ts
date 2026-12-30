@@ -79,6 +79,23 @@ export const withStickerText = (
 
 const customCount = 16; // 登録されたもののうち、1回に候補として見せる数
 
+// 今回使ってよいステッカーの名前と、名前からIDを引く関数
+export const stickerChoices = (social: Social) => {
+  const custom = shuffle(social.stickers).slice(0, customCount);
+  const names = [
+    ...new Set([
+      ...builtIns.map(([, name]) => name),
+      ...custom.map((s) => s.name),
+    ]),
+  ];
+  const idOf = (name: unknown): string =>
+    (typeof name === "string" &&
+      (custom.find((s) => s.name === name)?.id ??
+        builtIns.find((b) => b[1] === name)?.[0])) ||
+    "";
+  return { names, idOf };
+};
+
 export type StickerOffer = { rules: string[]; idOf: (name: unknown) => string };
 
 // 今回使ってよいステッカーを選び、その説明を作る。毎回貼るとうるさいので、rate の割合だけ
@@ -88,22 +105,12 @@ export const offerStickers = (
   who: string, // 「1人だけ」など、だれが使うか
 ): StickerOffer | null => {
   if (Math.random() >= rate) return null;
-  const custom = shuffle(social.stickers).slice(0, customCount);
-  const names = [
-    ...new Set([
-      ...builtIns.map(([, name]) => name),
-      ...custom.map((s) => s.name),
-    ]),
-  ];
+  const { names, idOf } = stickerChoices(social);
   return {
     rules: [
       `気持ちに合うものがあれば、ステッカー（感情を表す小さな絵）を貼れます。使える名前: ${names.join("、")}`,
       `sticker には、${who}その名前をそのまま入れ、ほかは空の文字にします。文章の気持ちと合わないものや、まじめな話・つらい話のときは貼らないでください。文章の中でステッカーの説明はしません。`,
     ],
-    idOf: (name) =>
-      (typeof name === "string" &&
-        (custom.find((s) => s.name === name)?.id ??
-          builtIns.find((b) => b[1] === name)?.[0])) ||
-      "",
+    idOf,
   };
 };

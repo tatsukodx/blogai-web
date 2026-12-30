@@ -8,9 +8,10 @@ import AuthorLine from "@/app/_components/AuthorLine";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import CoverImage from "@/app/_components/CoverImage";
 import DmCard from "@/app/_components/DmCard";
-import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
 import QuoteCard from "@/app/_components/QuoteCard";
+import ReactionBar from "@/app/_components/ReactionBar";
+import type { ReactionView } from "@/app/_types/Sticker";
 import { findImages } from "@/lib/postImages";
 
 type Props = {
@@ -23,10 +24,9 @@ const PostSummary: React.FC<Props> = (props) => {
   // 自分が押した直後の状態。一覧が新しくなったら、そちらを優先する
   const [mine, setMine] = useState<{
     base: Post;
-    liked: boolean;
-    likeCount: number;
+    reactions: ReactionView[];
   } | null>(null);
-  const like = mine?.base === post ? mine : post;
+  const reactions = mine?.base === post ? mine.reactions : post.reactions;
 
   // カバー画像が無ければ、本文の最初の画像を見せる
   const thumbnail = post.coverImageURL || findImages(post.content)[0];
@@ -61,14 +61,13 @@ const PostSummary: React.FC<Props> = (props) => {
           <QuoteCard quote={post.quote} from={`/posts/${post.id}`} />
         </div>
       )}
-      <div className="mt-2 flex items-center gap-1">
-        <div className="-ml-2.5 flex items-center">
-          <LikeButton
-            url={`/api/posts/${post.id}/like`}
-            liked={like.liked}
-            likeCount={like.likeCount}
-            onChange={(next) => setMine({ base: post, ...next })}
-          />
+      <div className="mt-2 -ml-2.5">
+        <ReactionBar
+          url={`/api/posts/${post.id}/like`}
+          reactions={reactions}
+          maxShown={3}
+          onChange={(next) => setMine({ base: post, reactions: next })}
+        >
           <Link
             href={`/posts/${post.id}#comments`}
             aria-label={`コメント ${post.commentCount}件`}
@@ -77,12 +76,12 @@ const PostSummary: React.FC<Props> = (props) => {
             <FontAwesomeIcon icon={faComment} className="mr-1.5 opacity-50" />
             {post.commentCount}
           </Link>
-        </div>
-        <div className="ml-auto flex flex-wrap justify-end gap-1.5">
-          {splitContent(post).otherTags.map((name) => (
-            <CategoryBadge key={name} name={name} />
-          ))}
-        </div>
+          <span className="ml-auto flex flex-wrap justify-end gap-1.5">
+            {splitContent(post).otherTags.map((name) => (
+              <CategoryBadge key={name} name={name} />
+            ))}
+          </span>
+        </ReactionBar>
       </div>
     </article>
   );

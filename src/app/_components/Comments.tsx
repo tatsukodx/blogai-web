@@ -10,8 +10,8 @@ import AuthorLine from "@/app/_components/AuthorLine";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import CommentForm, { type CommentDraft } from "@/app/_components/CommentForm";
 import CommentQuote from "@/app/_components/CommentQuote";
-import LikeButton from "@/app/_components/LikeButton";
 import MentionText from "@/app/_components/MentionText";
+import ReactionBar from "@/app/_components/ReactionBar";
 import ReplyTargets from "@/app/_components/ReplyTargets";
 import { useIsOwner, useSession } from "@/app/_components/SessionProvider";
 import StickerImage from "@/app/_components/StickerImage";
@@ -296,52 +296,53 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
                 <CommentQuote quotedId={comment.quotedId} postId={postId} />
               )}
               <div className="mt-1 -ml-2.5 flex flex-wrap items-center gap-x-0.5">
-                <LikeButton
+                <ReactionBar
                   url={`${url}/${comment.id}/like`}
-                  liked={comment.liked}
-                  likeCount={comment.likeCount}
-                  onChange={(like) =>
+                  reactions={comment.reactions}
+                  onChange={(reactions) =>
                     setComments((prev) =>
                       prev.map((c) =>
-                        c.id === comment.id ? { ...c, ...like } : c,
+                        c.id === comment.id ? { ...c, reactions } : c,
                       ),
                     )
                   }
                 />
-                <button
-                  type="button"
-                  aria-expanded={replyingTo === comment.id}
-                  onClick={() => {
-                    setReplyingTo(
-                      replyingTo === comment.id ? null : comment.id,
-                    );
-                    setAlsoIds([]);
-                  }}
-                  className={smallButton}
-                >
-                  返信
-                </button>
-                <Link
-                  href={`/admin/posts/new?${quoteQuery(postId, comment.id)}`}
-                  className={smallButton}
-                >
-                  引用
-                </Link>
-                <Link
-                  href={`/dm?${quoteQuery(postId, comment.id)}`}
-                  className={smallButton}
-                >
-                  DM
-                </Link>
-                {comment.canDelete && (
+                <div className="flex shrink-0">
                   <button
                     type="button"
-                    onClick={() => remove(comment.id)}
+                    aria-expanded={replyingTo === comment.id}
+                    onClick={() => {
+                      setReplyingTo(
+                        replyingTo === comment.id ? null : comment.id,
+                      );
+                      setAlsoIds([]);
+                    }}
                     className={smallButton}
                   >
-                    削除
+                    返信
                   </button>
-                )}
+                  <Link
+                    href={`/admin/posts/new?${quoteQuery(postId, comment.id)}`}
+                    className={smallButton}
+                  >
+                    引用
+                  </Link>
+                  <Link
+                    href={`/dm?${quoteQuery(postId, comment.id)}`}
+                    className={smallButton}
+                  >
+                    DM
+                  </Link>
+                  {comment.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => remove(comment.id)}
+                      className={smallButton}
+                    >
+                      削除
+                    </button>
+                  )}
+                </div>
               </div>
               {replyingTo === comment.id && replyForm(comment)}
             </div>

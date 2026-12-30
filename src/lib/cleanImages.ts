@@ -36,13 +36,14 @@ export const urlsOf = ({ content, coverImageURL }: PostImages) => [
 
 // 変更や削除の前の記事 (かコメント) にあった画像のうち、もうどこでも使っていないものを消す
 export const removeUnusedImages = async (before: PostImages) => {
-  const { comments, chats } = await readSocial();
+  const { comments, chats, postDms } = await readSocial();
   // コメントやDMで使っている画像
   const inTalk = new Set([
     ...Object.values(comments).flatMap((list) => list.map((c) => c.image)),
     ...Object.values(chats)
       .flatMap((byUser) => Object.values(byUser))
       .flatMap(({ messages }) => messages.map((m) => m.image)),
+    ...Object.values(postDms).flatMap((list) => list.map((m) => m.image)),
   ]);
   const removed: string[] = [];
   for (const url of new Set(urlsOf(before))) {

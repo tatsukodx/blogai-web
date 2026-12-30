@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import Avatar from "@/app/_components/Avatar";
 import DeleteButton from "@/app/_components/DeleteButton";
-import PostList from "@/app/_components/PostList";
 import ProfileCard from "@/app/_components/ProfileCard";
 import ProfileForm from "@/app/_components/ProfileForm";
 import { useIsOwner } from "@/app/_components/SessionProvider";
+import UserPosts from "@/app/_components/UserPosts";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { subButton } from "@/app/_components/styles";
-import type { Post } from "@/app/_types/Post";
 import {
   guestNameLimit,
   userIcons,
@@ -35,11 +34,6 @@ const Page: React.FC = () => {
     error,
   } = useApi<GuestProfile[]>("/api/guests", true, true);
   const { data: users } = useApi<UserWithCount[]>("/api/users");
-  const { data: allPosts, error: postsError } = useApi<Post[]>(
-    "/api/posts",
-    true,
-    true,
-  );
   const [draft, setDraft] = useState<GuestProfile | null>(null); // null は編集していない
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -48,7 +42,6 @@ const Page: React.FC = () => {
   const guest = guests.find((g) => g.id === id);
   if (!guest) return <ErrorMessage message="友達が見つかりませんでした" />;
 
-  const posts = allPosts?.filter((p) => p.author.id === id);
   // この友達との関係が設定されている住人
   const relations = (users ?? []).flatMap((user) => {
     const relation = user.relations.find((r) => r.userId === id);
@@ -67,7 +60,7 @@ const Page: React.FC = () => {
       <ProfileCard
         // 編集中は、選んだアイコンや名前をその場で映す
         author={{ ...(draft ?? guest), isAi: false }}
-        posts={posts}
+        authorId={id}
       >
         {draft ? (
           <ProfileForm
@@ -155,12 +148,7 @@ const Page: React.FC = () => {
         )}
       </ProfileCard>
 
-      <h2 className="mt-6 mb-3 text-lg font-bold">投稿</h2>
-      <PostList
-        posts={posts}
-        error={postsError}
-        emptyText="まだ投稿がありません。"
-      />
+      <UserPosts authorId={id} />
     </main>
   );
 };

@@ -13,6 +13,7 @@ import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
 import { addNotices, topUpLikes } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
+import { idsForComment, idsForPost, toReactions } from "@/lib/reactions";
 import { toStickerView, type StoredSticker } from "@/lib/stickers";
 import { firstWords } from "@/lib/topics";
 import { syncRelations } from "@/lib/relations";
@@ -25,7 +26,8 @@ export type StoredComment = {
   guestName?: string; // 友達が書いたときの名前
   text: string;
   createdAt: string;
-  likes: string[]; // いいねした人のID
+  likes: string[]; // リアクションした人のID
+  reactions?: Record<string, string>; // 人のID → 選んだステッカーのID
   sticker?: string; // 貼ったステッカーのID
   image?: string; // 付けた画像のURL
   quote?: { postId: string; text: string }; // 引用した記事。text はAIに伝えるための短い文
@@ -41,7 +43,13 @@ export type Chat = {
 };
 
 // AIユーザーどうしのDMの1通
-export type AiMessage = { userId: string; text: string };
+// 人のDMから写したものには、画像やステッカーも付く
+export type AiMessage = {
+  userId: string;
+  text: string;
+  image?: string;
+  sticker?: string;
+};
 
 export type Social = {
   owner: Profile; // 管理人 (自分)
@@ -52,7 +60,8 @@ export type Social = {
   noticeReadAt: Record<string, string>; // 見る人のID → 最後に通知を見た時刻
   imageNotesVersion: number; // 説明の書き方の版。変わったら、書き直してもらう
   imageNotes: Record<string, string>; // 記事の画像のURL → AIが見て書いた説明
-  likes: Record<string, string[]>; // 記事ID → いいねした人のID
+  likes: Record<string, string[]>; // 記事ID → リアクションした人のID
+  reactions: Record<string, Record<string, string>>; // 記事ID → 人のID → 選んだステッカーのID
   comments: Record<string, StoredComment[]>; // 記事ID → コメント
   chats: Record<string, Record<string, Chat>>; // 人のID → ユーザーのID → DM
   dmOff: string[]; // 向こうからのDMを受け取らない人のID
@@ -64,6 +73,7 @@ export type Social = {
   quotedComments: Record<string, string>; // 記事ID → 引用しているコメントのID
   aiChats: Record<string, AiMessage[]>; // 「ID|ID」→ AIユーザーどうしのDM (続きを書くため)
   postDms: Record<string, AiMessage[]>; // 記事ID → 引用しているDM
+  postDmPartners: Record<string, string>; // 記事ID → 人が引用したDMの相手のID
   stickers: StoredSticker[]; // みんなが登録したステッカー (古い順)
   autoPost: boolean;
   nextPostAt: number; // 次に自動投稿をする時刻
@@ -90,6 +100,7 @@ const initialSocial = (): Social => ({
   imageNotesVersion: currentImageNotes,
   imageNotes: {},
   likes: {},
+  reactions: {},
   comments: {},
   chats: {},
   dmOff: [],
@@ -101,6 +112,7 @@ const initialSocial = (): Social => ({
   quotedComments: {},
   aiChats: {},
   postDms: {},
+  postDmPartners: {},
   stickers: [],
   autoPost: true,
   nextPostAt: 0,
@@ -222,10 +234,6 @@ export const updateSocial = async <T>(
   return result;
 };
 
-// いいねを付ける / 外す
-export const toggleId = (ids: string[], id: string): string[] =>
-  ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id];
-
 export const toAuthor = (
   social: Social,
   userId: string | undefined,
@@ -313,8 +321,14 @@ export const toComments = (
       mentions: findMentions(c.text, mentionable(social)),
       createdAt: c.createdAt,
       author: toAuthor(social, c.userId, c.guestName),
-      likeCount: c.likes.length,
-      liked: c.likes.includes(viewerId),
+      reactions: toReactions(
+        social,
+        c.id,
+        c.likes,
+        c.reactions,
+        viewerId,
+        idsForComment(c.isHeated),
+      ),
       canDelete: canDelete(c, viewerId),
       replyTo: parent
         ? { id: parent.id, name: commenterName(social, parent) }
@@ -329,29 +343,30 @@ type BasePost = Omit<
   | "author"
   | "mentions"
   | "canEdit"
-  | "likeCount"
-  | "liked"
-  | "likedBy"
+  | "reactions"
   | "commentCount"
   | "isCoverMade"
 >;
 
-// DB の記事に、書いた人・いいね・コメント数を付け足す
+// DB の記事に、書いた人・リアクション・コメント数を付け足す
 export const withSocial = (
   social: Social,
   post: BasePost,
   viewerId: string,
 ): Post => {
-  const likes = social.likes[post.id] ?? [];
+  const choices = social.reactions[post.id] ?? {};
   return {
     ...post,
     author: toAuthor(social, social.authors[post.id]),
     mentions: findMentions(post.content, mentionable(social)),
     canEdit: viewerId === "me" || social.authors[post.id] === viewerId,
-    likeCount: likes.length,
-    liked: likes.includes(viewerId),
-    likedBy: likes.flatMap(
-      (id) => social.users.find((u) => u.id === id)?.name ?? [],
+    reactions: toReactions(
+      social,
+      post.id,
+      social.likes[post.id] ?? [],
+      choices,
+      viewerId,
+      idsForPost(social, choices),
     ),
     isCoverMade: social.madeImages.includes(post.coverImageURL),
     commentCount: social.comments[post.id]?.length ?? 0,
@@ -362,10 +377,12 @@ export const removePostData = (postId: string) =>
   updateSocial((social) => {
     delete social.authors[postId];
     delete social.likes[postId];
+    delete social.reactions[postId];
     delete social.comments[postId];
     delete social.quotes[postId];
     delete social.quotedComments[postId];
     delete social.postDms[postId];
+    delete social.postDmPartners[postId];
     // 消した記事の中身が、引用したコメントに残らないようにする
     for (const comment of Object.values(social.comments).flat()) {
       if (comment.quote?.postId === postId) comment.quote.text = "消された記事";

@@ -1,12 +1,11 @@
 "use client";
 import { useState } from "react";
-import PostList from "@/app/_components/PostList";
 import ProfileCard from "@/app/_components/ProfileCard";
 import ProfileForm from "@/app/_components/ProfileForm";
 import { useIsOwner } from "@/app/_components/SessionProvider";
+import UserPosts from "@/app/_components/UserPosts";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { subButton } from "@/app/_components/styles";
-import type { Post } from "@/app/_types/Post";
 import { profileLimits, userIcons, type Profile } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
@@ -20,18 +19,11 @@ const Page: React.FC = () => {
     setData,
     error,
   } = useApi<Profile>("/api/profile", true, true);
-  const { data: allPosts, error: postsError } = useApi<Post[]>(
-    "/api/posts",
-    true,
-    true,
-  );
   const isOwner = useIsOwner();
   const [draft, setDraft] = useState<Profile | null>(null); // null は編集していない
 
   if (error) return <ErrorMessage message={error} />;
   if (!profile) return <Loading />;
-
-  const posts = allPosts?.filter((p) => p.author.id === "owner");
 
   const save = async () => {
     setData(await apiFetch<Profile>("/api/profile", "PUT", draft));
@@ -44,7 +36,7 @@ const Page: React.FC = () => {
       <ProfileCard
         // 編集中は、選んだアイコンや名前をその場で映す
         author={{ ...(draft ?? profile), isAi: false }}
-        posts={posts}
+        authorId="owner"
       >
         {draft ? (
           <ProfileForm
@@ -75,12 +67,7 @@ const Page: React.FC = () => {
         )}
       </ProfileCard>
 
-      <h2 className="mt-6 mb-3 text-lg font-bold">投稿</h2>
-      <PostList
-        posts={posts}
-        error={postsError}
-        emptyText="まだ投稿がありません。"
-      />
+      <UserPosts authorId="owner" />
     </main>
   );
 };

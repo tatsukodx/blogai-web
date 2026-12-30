@@ -22,7 +22,6 @@
   --animate-tail: tail 0.7s ease-in-out infinite;
   --animate-bubble: bubble 7s ease-in infinite;
   --animate-food: food 1.6s ease-in infinite;
-  --animate-burst: burst 0.6s ease-out forwards;
 
   /* カードが下からふわっと出る */
   @keyframes rise {
@@ -93,17 +92,6 @@
     100% {
       opacity: 0;
       transform: translateY(200px);
-    }
-  }
-  /* いいねの泡がはじける */
-  @keyframes burst {
-    from {
-      opacity: 1;
-      transform: rotate(var(--angle)) translateY(-6px);
-    }
-    to {
-      opacity: 0;
-      transform: rotate(var(--angle)) translateY(-22px);
     }
   }
 }

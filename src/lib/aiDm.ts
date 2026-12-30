@@ -1,4 +1,3 @@
-import type { PostDm } from "@/app/_types/Post";
 import type { User } from "@/app/_types/User";
 import {
   commonRules,
@@ -11,7 +10,7 @@ import { activeUsers } from "@/lib/appear";
 import { generateJson } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { shuffle } from "@/lib/shuffle";
-import { toAuthor, type AiMessage, type Social } from "@/lib/social";
+import type { AiMessage, Social } from "@/lib/social";
 
 // AIユーザーどうしのDM。記事に引用するときに書いてもらう
 // 人間とのDMは、ここでは一切使わない
@@ -170,20 +169,5 @@ export const writeAiDm = async (
     partner,
     messages,
     excerpt: cutOut(messages, result?.from, result?.to),
-  };
-};
-
-// 記事が引用しているDMを、画面に出す形にする
-export const toPostDm = (social: Social, postId: string): PostDm | null => {
-  const messages = social.postDms[postId];
-  if (!messages) return null;
-  const authorId = social.authors[postId];
-  const partnerId = messages.find((m) => m.userId !== authorId)?.userId;
-  return {
-    members: [authorId, partnerId].map((id) => toAuthor(social, id)),
-    messages: messages.map(({ userId, text }) => ({
-      isAuthor: userId === authorId,
-      text,
-    })),
   };
 };

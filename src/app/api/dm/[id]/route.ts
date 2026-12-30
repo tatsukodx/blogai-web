@@ -35,7 +35,7 @@ export const GET = async (_req: Request, { params }: Context) => {
     const chat = getChat(social, viewerId, id);
     return NextResponse.json({
       user: toAuthor(social, id),
-      messages: await toMessageViews(chat.messages, social),
+      messages: await toMessageViews(chat.messages, social, viewerId, id),
       isUnread: isUnread(chat),
     });
   } catch (e) {
@@ -104,7 +104,12 @@ export const POST = async (req: Request, { params }: Context) => {
     }
     const messages = await receiveDm(viewerId, id, false);
     return NextResponse.json({
-      messages: await toMessageViews(messages ?? [], await readSocial()),
+      messages: await toMessageViews(
+        messages ?? [],
+        await readSocial(),
+        viewerId,
+        id,
+      ),
     });
   } catch (e) {
     return aiErrorResponse(e, "返事の作成に失敗しました");

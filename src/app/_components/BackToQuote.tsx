@@ -12,7 +12,7 @@ import { useApi } from "@/app/_utils/useApi";
 const postPattern = /^\/posts\/([0-9a-f-]{36})$/;
 const dmPattern = /^\/dm(?:\/([\w-]+))?(?:\?[\w=&-]*)?$/;
 
-// 引用の枠を押して来たときに出す、元の記事やDMへ戻るボタン
+// 引用の枠を押して来たときに出す、元の記事やDMへ戻るボタン。ショートから来たときも出す
 // どこから来たかは、URL の ?from= に入っている。下へ動かしても、画面の上に残る
 const BackToQuote: React.FC = () => {
   const from = useSearchParams().get("from") ?? "";
@@ -29,6 +29,7 @@ const BackToQuote: React.FC = () => {
   if (postId) label = post && `「${post.title}」`;
   else if (userId) label = dm && `${dm.user.name}とのDM`;
   else if (dmMatch) label = "DM";
+  else if (from === "/shorts") label = "ショート";
   // もとの記事や相手が消されていたら出さない
   if (!label) return null;
   return (

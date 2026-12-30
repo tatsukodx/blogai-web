@@ -13,6 +13,7 @@ import {
   writeReplies,
 } from "@/lib/aiWriter";
 import { asPostImages, commentText } from "@/lib/commentText";
+import { toPostDm } from "@/lib/dmQuote";
 import { comesWhenCalled } from "@/lib/appear";
 import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
@@ -53,12 +54,12 @@ const findPost = async (postId: string) => {
     : null;
   const comment = ref && findComment(social, ref);
   const dm = social.postDms[postId];
-  const partner = dm?.find((m) => m.userId !== social.authors[postId]);
+  const card = toPostDm(social, postId);
   return {
     ...post,
     ...(dm && {
       dm: {
-        partnerName: toAuthor(social, partner?.userId).name,
+        partnerName: card!.members[1].name,
         lines: dmLines(dm, social),
       },
     }),
@@ -107,9 +108,17 @@ const run = async (
   if (readers.length === 0) {
     throw new GeminiError("コメントできるユーザーがいません", 400);
   }
-  const added = await writeComments(post, readers, social, fans, isPast);
+  const { added, reactions } = await writeComments(
+    post,
+    readers,
+    social,
+    fans,
+    isPast,
+  );
   return updateSocial((latest) => {
     latest.comments[postId] = [...(latest.comments[postId] ?? []), ...added];
+    // コメントした人は、記事にも自分で選んだステッカーを付ける (人数は保存するときにそろう)
+    latest.reactions[postId] = { ...reactions, ...latest.reactions[postId] };
     return latest;
   });
 };

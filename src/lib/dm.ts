@@ -11,6 +11,7 @@ import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { findMentions } from "@/lib/mentions";
 import { prisma } from "@/lib/prisma";
 import { loadQuotes } from "@/lib/quotes";
+import { toDmReactions } from "@/lib/reactions";
 import { shuffle } from "@/lib/shuffle";
 import { toStickerView } from "@/lib/stickers";
 import {
@@ -48,35 +49,40 @@ export const isUnread = ({ messages, readAt }: Chat) => {
   return !!last && !last.isMine && last.createdAt > readAt;
 };
 
-const imagesOf = (messages: Message[]) =>
+const imagesOf = (messages: { image?: string }[]) =>
   messages.flatMap((m) => m.image ?? []);
 
 // 画面に出す形にする。引用の中身を入れる
 export const toMessageViews = async (
   messages: Message[],
   social: Social,
+  viewerId: string,
+  partnerId: string,
 ): Promise<MessageView[]> => {
   const toQuote = await loadQuotes(
     messages.flatMap((m) => m.quote ?? []),
     social,
   );
-  return messages.map(({ quote, sticker, ...message }) => ({
+  return messages.map(({ quote, sticker, reactions, ...message }) => ({
     ...message,
     ...toStickerView(social, sticker),
     mentions: findMentions(message.text, mentionable(social)),
     ...(quote && { quote: toQuote(quote) }),
+    reactions: toDmReactions(social, reactions, partnerId, viewerId),
   }));
 };
 
 // もう使っていない画像を消す
 export const removeDmImages = async (urls: string[]) => {
   if (urls.length === 0) return;
-  const { chats } = await readSocial();
-  const used = new Set(
-    Object.values(chats)
+  const { chats, postDms } = await readSocial();
+  const used = new Set([
+    ...Object.values(chats)
       .flatMap((byUser) => Object.values(byUser))
       .flatMap((chat) => imagesOf(chat.messages)),
-  );
+    // 記事に載せたDMの画像は、DMを消しても残す
+    ...Object.values(postDms).flatMap(imagesOf),
+  ]);
   for (const url of new Set(urls)) {
     if (used.has(url)) continue;
     const inPosts = await prisma.post.count({
@@ -181,6 +187,16 @@ export const receiveDm = async (
         const note = reply.imageNotes[i];
         if (message && note) message.note = note;
       });
+    });
+  }
+  const lastMine = history.findLast((m) => m.isMine);
+  if (reply.reaction && lastMine) {
+    await updateSocial((latest) => {
+      const { messages } = getChat(latest, viewerId, userId);
+      const message = messages.find((m) => m.id === lastMine.id);
+      if (message) {
+        message.reactions = { ...message.reactions, theirs: reply.reaction };
+      }
     });
   }
   const sign = isFirst ? { isFirst } : {};

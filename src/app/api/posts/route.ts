@@ -1,24 +1,90 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postSelect, toPosts } from "@/lib/postQuery";
-import { readSocial } from "@/lib/social";
+import { readSocial, toAuthor, type Social } from "@/lib/social";
 
 export const dynamic = "force-dynamic"; // 毎回 DB から最新を取得する
 
-// [GET] /api/posts 投稿記事の一覧 (新しい順)
-// ふだんは新しい200件だけ。管理画面では ?all=1 を付けて全部を取る
+const defaultCount = 20;
+const maxCount = 100;
+
+// この人が書いた記事だけにする条件。管理人の記事は、書いた人の記録に入っていない
+const writtenBy = (social: Social, id: string): Prisma.PostWhereInput => {
+  const entries = Object.entries(social.authors);
+  return id === "owner"
+    ? { id: { notIn: entries.map(([postId]) => postId) } }
+    : { id: { in: entries.filter((e) => e[1] === id).map((e) => e[0]) } };
+};
+
+// 題名・本文・書いた人の名前のどれかに、その言葉が入っている条件
+const matches = (social: Social, word: string): Prisma.PostWhereInput => {
+  const has = (id: string) =>
+    toAuthor(social, id).name.toLowerCase().includes(word.toLowerCase());
+  const writers = [...new Set(["owner", ...Object.values(social.authors)])];
+  const contains = { contains: word, mode: "insensitive" as const };
+  return {
+    OR: [
+      { title: contains },
+      { content: contains },
+      ...writers.filter(has).map((id) => writtenBy(social, id)),
+    ],
+  };
+};
+
+// ランダムに選ぶ。exclude (もう見た記事) は除く
+const pickRandomIds = async (count: number, exclude: string[]) => {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Post" WHERE NOT ("id" = ANY(${exclude}))
+    ORDER BY random() LIMIT ${count}`;
+  return rows.map((r) => r.id);
+};
+
+// [GET] /api/posts 投稿記事の一覧 (新しい順)。少しずつ返すので、続きは before を付けて頼む
+// ?before=日時 それより前の記事 / ?tag= / ?author= / ?q=探す言葉 / ?limit=数
+// ?random=1 ランダムに選ぶ (ショート用)。?exclude= に、もう見た記事のIDをカンマでつなぐ
 export const GET = async (req: Request) => {
-  const isAll = new URL(req.url).searchParams.has("all");
+  const params = new URL(req.url).searchParams;
+  const count = Math.min(
+    maxCount,
+    Math.max(1, Math.floor(Number(params.get("limit"))) || defaultCount),
+  );
+  const before = new Date(params.get("before") ?? "");
+  const tag = params.get("tag");
+  const author = params.get("author");
+  const word = params.get("q")?.trim();
   try {
-    const rows = await prisma.post.findMany({
-      select: postSelect,
-      orderBy: { createdAt: "desc" },
-      take: isAll ? undefined : 200,
-    });
     const social = await readSocial();
     const viewerId = await getViewerId();
+    if (params.has("random")) {
+      const exclude = (params.get("exclude") ?? "").split(",").filter(Boolean);
+      const ids = await pickRandomIds(count, exclude);
+      const rows = await prisma.post.findMany({
+        select: postSelect,
+        where: { id: { in: ids } },
+      });
+      rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return NextResponse.json(await toPosts(rows, social, viewerId));
+    }
+    const rows = await prisma.post.findMany({
+      select: postSelect,
+      where: {
+        AND: [
+          ...(Number.isNaN(before.getTime())
+            ? []
+            : [{ createdAt: { lt: before } }]),
+          ...(tag
+            ? [{ categories: { some: { category: { name: tag } } } }]
+            : []),
+          ...(author ? [writtenBy(social, author)] : []),
+          ...(word ? [matches(social, word)] : []),
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: count,
+    });
     return NextResponse.json(await toPosts(rows, social, viewerId));
   } catch (e) {
     console.error(e);

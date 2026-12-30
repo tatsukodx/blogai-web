@@ -1,12 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Avatar from "@/app/_components/Avatar";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { textInput } from "@/app/_components/styles";
 import type { Post } from "@/app/_types/Post";
-import { useApi } from "@/app/_utils/useApi";
-
-const maxShown = 30;
+import { usePosts } from "@/app/_utils/usePosts";
 
 type Props = {
   excludeId: string; // 今開いている記事。候補に出さない
@@ -15,14 +13,14 @@ type Props = {
 
 // 引用する記事を、題名・名前・本文の言葉で探して選ぶ欄
 const PostPicker: React.FC<Props> = ({ excludeId, onChoose }) => {
-  const { data: posts, error } = useApi<Post[]>("/api/posts");
   const [keyword, setKeyword] = useState("");
-  const word = keyword.trim().toLowerCase();
-  const found = posts?.filter(
-    ({ id, title, excerpt, author }) =>
-      id !== excludeId &&
-      `${title}\n${author.name}\n${excerpt}`.toLowerCase().includes(word),
-  );
+  const [word, setWord] = useState(""); // 打ち終わってから探す
+  useEffect(() => {
+    const timer = setTimeout(() => setWord(keyword.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [keyword]);
+  const { posts, error } = usePosts({ q: word });
+  const found = posts?.filter(({ id }) => id !== excludeId);
   return (
     <div className="w-full min-w-0 space-y-2 rounded-xl border border-line bg-panel p-3">
       <input
@@ -43,7 +41,7 @@ const PostPicker: React.FC<Props> = ({ excludeId, onChoose }) => {
         <p className="text-sm text-mute">見つかりませんでした</p>
       )}
       <ul className="max-h-64 overflow-y-auto">
-        {found?.slice(0, maxShown).map((post) => (
+        {found?.map((post) => (
           <li key={post.id}>
             <button
               type="button"

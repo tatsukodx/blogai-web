@@ -1,5 +1,5 @@
 import type { Quote } from "./Post";
-import type { StickerView } from "./Sticker";
+import type { ReactionView, StickerView } from "./Sticker";
 // ブログに記事やコメントを書く「AIユーザー」
 export const userIcons = [
   "seedling",
@@ -101,8 +101,7 @@ export type Comment = {
   mentions: Mention[];
   createdAt: string;
   author: Author;
-  likeCount: number;
-  liked: boolean;
+  reactions: ReactionView[];
   canDelete: boolean; // 見ている人が消せるか
   replyTo: { id: string; name: string } | null; // どのコメントへの返信か
   toNames: string[]; // 返信先の人の名前 (何人かにまとめて返信できる)
@@ -121,15 +120,17 @@ export type Message = {
   note?: string; // 画像の内容のメモ (AIがあとで思い出すため)
   quote?: QuoteRef; // 引用した記事やコメント
   isFirst?: boolean; // 向こうから話しかけてきたものなら true
+  reactions?: { mine?: string; theirs?: string }; // 自分と相手が付けたステッカーのID
   createdAt: string;
 };
 
 // DM の一覧の1行
 // 画面に出すときの形。quote は中身入りで、元の記事が消されていたら null
-export type MessageView = Omit<Message, "quote" | "sticker"> & {
+export type MessageView = Omit<Message, "quote" | "sticker" | "reactions"> & {
   quote?: Quote | null;
   sticker?: StickerView | null;
   mentions?: Mention[]; // 文の中で@で呼ばれている人
+  reactions?: ReactionView[];
 };
 
 export type Conversation = {
@@ -141,6 +142,8 @@ export type DmList = {
   canReceive: boolean; // 向こうからのDMを受け取るか
   conversations: Conversation[];
 };
+
+export const dmQuoteLimit = 10; // 記事に載せられるDMの吹き出しの数
 
 export const userLimits = {
   name: 20,

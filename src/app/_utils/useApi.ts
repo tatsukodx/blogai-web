@@ -2,11 +2,11 @@
 import { useState, useEffect } from "react";
 import { apiFetch, toMessage } from "./apiClient";
 
-// AIユーザーが動いた (いいね・投稿した) ことを知らせる合図の名前
+// AIユーザーが動いた (リアクション・投稿した) ことを知らせる合図の名前
 export const activityEvent = "blog-activity";
 
 // 前に取ってきた内容。タブを切り替えたとき、待たせずに見せるために覚えておく
-const remembered = new Map<string, unknown>();
+export const remembered = new Map<string, unknown>();
 // ログアウトしたとき、次の人に見えないように忘れる
 export const forgetAll = () => remembered.clear();
 

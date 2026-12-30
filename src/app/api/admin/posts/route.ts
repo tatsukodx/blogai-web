@@ -4,6 +4,7 @@ import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
 import { getSession, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
+import { copyDm } from "@/lib/dmQuote";
 import { ensureGuest } from "@/lib/guests";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { checkQuote } from "@/lib/quotes";
@@ -14,9 +15,10 @@ import { parsePostInput, validatePost } from "@/lib/validators";
 export const POST = async (req: Request) => {
   const body = await readJson(req);
   const input = parsePostInput(body);
-  const { quoteId, quoteCommentId } = (body ?? {}) as {
+  const { quoteId, quoteCommentId, dm } = (body ?? {}) as {
     quoteId?: unknown;
     quoteCommentId?: unknown;
+    dm?: { userId?: unknown; messageIds?: unknown }; // 載せる自分のDM
   };
   if (!input) return errorResponse("リクエストの形式が正しくありません", 400);
   const message = Object.values(validatePost(input))[0];
@@ -32,6 +34,13 @@ export const POST = async (req: Request) => {
         : await checkQuote(await readSocial(), quoteId, quoteCommentId);
     if (quoteId !== undefined && !quote) {
       return errorResponse("引用するものが見つかりません", 404);
+    }
+    const copied =
+      dm === undefined
+        ? null
+        : copyDm(await readSocial(), viewerIdOf(session), dm);
+    if (dm !== undefined && !copied) {
+      return errorResponse("載せるDMが見つかりません", 404);
     }
     const links = await linksFromContent(input.content);
     const post = await prisma.post.create({
@@ -54,6 +63,10 @@ export const POST = async (req: Request) => {
             social.quotedComments[post.id] = quote.commentId;
           }
           addQuoteNotice(social, post.id);
+        }
+        if (copied) {
+          social.postDms[post.id] = copied;
+          social.postDmPartners[post.id] = String(dm!.userId);
         }
         addPostMentions(social, post.id, input.content);
       });

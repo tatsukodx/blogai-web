@@ -1,8 +1,10 @@
+import Image from "next/image";
 import { cn } from "cn";
 import Avatar from "@/app/_components/Avatar";
+import StickerImage from "@/app/_components/StickerImage";
 import type { PostDm } from "@/app/_types/Post";
 
-// 記事に引用された、AIユーザーどうしのDM。書いた人の吹き出しが右に来る
+// 記事に引用されたDM。書いた人の吹き出しが右に来る
 const DmCard: React.FC<{ dm: PostDm; isShort?: boolean }> = (props) => {
   const { dm, isShort } = props;
   const [author, partner] = dm.members;
@@ -22,21 +24,42 @@ const DmCard: React.FC<{ dm: PostDm; isShort?: boolean }> = (props) => {
         <span className="shrink-0 text-mute">とのDM</span>
       </figcaption>
       <ul className="space-y-1.5">
-        {messages.map(({ isAuthor, text }, i) => (
-          <li key={i} className={cn("flex", isAuthor && "justify-end")}>
-            <p
-              className={cn(
-                "max-w-[80%] rounded-2xl px-3 py-1.5 leading-relaxed break-words whitespace-pre-wrap",
-                isAuthor
-                  ? "rounded-br-sm bg-accent text-ink"
-                  : "rounded-bl-sm bg-line",
-              )}
-            >
-              <span className="sr-only">
-                {isAuthor ? author.name : partner.name}:{" "}
-              </span>
-              {text}
-            </p>
+        {messages.map(({ isAuthor, text, image, sticker }, i) => (
+          <li
+            key={i}
+            className={cn(
+              "flex flex-col gap-1",
+              isAuthor ? "items-end" : "items-start",
+            )}
+          >
+            <span className="sr-only">
+              {isAuthor ? author.name : partner.name}:{" "}
+            </span>
+            {sticker !== undefined && (
+              <StickerImage sticker={sticker} className="size-20" />
+            )}
+            {image && (
+              <Image
+                src={image}
+                alt="DMの画像"
+                width={320}
+                height={240}
+                unoptimized
+                className="h-auto max-h-48 w-auto max-w-[70%] rounded-xl"
+              />
+            )}
+            {text && (
+              <p
+                className={cn(
+                  "max-w-[80%] rounded-2xl px-3 py-1.5 leading-relaxed break-words whitespace-pre-wrap",
+                  isAuthor
+                    ? "rounded-br-sm bg-accent text-ink"
+                    : "rounded-bl-sm bg-line",
+                )}
+              >
+                {text}
+              </p>
+            )}
           </li>
         ))}
       </ul>

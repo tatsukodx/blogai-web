@@ -10,9 +10,9 @@ import Comments from "@/app/_components/Comments";
 import CoverImage from "@/app/_components/CoverImage";
 import DmCard from "@/app/_components/DmCard";
 import DeleteButton from "@/app/_components/DeleteButton";
-import LikeButton from "@/app/_components/LikeButton";
 import PostContent, { splitContent } from "@/app/_components/PostContent";
 import QuoteCard from "@/app/_components/QuoteCard";
+import ReactionBar from "@/app/_components/ReactionBar";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { quoteQuery } from "@/app/_utils/quoteQuery";
 import { useApi } from "@/app/_utils/useApi";
@@ -65,51 +65,45 @@ const Page: React.FC = () => {
             この記事はAIが書きました。内容が正しいとは限りません。
           </p>
         )}
-        <div className="flex items-center gap-2 border-y border-line py-2">
-          <LikeButton
+        <div className="flex flex-wrap items-center gap-x-1 border-y border-line py-2">
+          <ReactionBar
             url={`/api/posts/${post.id}/like`}
-            liked={post.liked}
-            likeCount={post.likeCount}
-            onChange={(like) =>
-              setData((prev) => (prev ? { ...prev, ...like } : prev))
+            reactions={post.reactions}
+            onChange={(reactions) =>
+              setData((prev) => (prev ? { ...prev, reactions } : prev))
             }
           />
-          {post.likedBy.length > 0 && (
-            <span className="min-w-0 truncate text-sm text-mute">
-              {post.likedBy.slice(0, 3).join("、")}
-              {post.likedBy.length > 3 && ` ほか${post.likedBy.length - 3}人`}
-              がいいねしました
-            </span>
-          )}
-          <Link
-            href={`/dm?${quoteQuery(post.id)}`}
-            className="ml-auto rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
-          >
-            DM
-          </Link>
-          <Link
-            href={`/admin/posts/new?${quoteQuery(post.id)}`}
-            className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
-          >
-            引用
-          </Link>
-          {post.canEdit && (
+          <div className="ml-auto flex shrink-0">
             <Link
-              href={`/admin/posts/${post.id}`}
+              href={`/dm?${quoteQuery(post.id)}`}
               className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
             >
-              編集
+              DM
             </Link>
-          )}
-          {post.canEdit && (
-            <DeleteButton
-              url={`/api/admin/posts/${post.id}`}
-              confirmMessage={`記事「${post.title}」を削除しますか？\nコメントも一緒に消えます。`}
-              onDeleted={() => router.push("/")}
-              onError={setDeleteError}
-              className="cursor-pointer rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-red-300 hover:bg-red-400/10 disabled:opacity-50"
-            />
-          )}
+            <Link
+              href={`/admin/posts/new?${quoteQuery(post.id)}`}
+              className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+            >
+              引用
+            </Link>
+            {post.canEdit && (
+              <Link
+                href={`/admin/posts/${post.id}`}
+                className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+              >
+                編集
+              </Link>
+            )}
+            {post.canEdit && (
+              <DeleteButton
+                url={`/api/admin/posts/${post.id}`}
+                confirmMessage={`記事「${post.title}」を削除しますか？\nコメントも一緒に消えます。`}
+                onDeleted={() => router.push("/")}
+                onError={setDeleteError}
+                className="cursor-pointer rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-red-300 hover:bg-red-400/10 disabled:opacity-50"
+              />
+            )}
+          </div>
         </div>
       </article>
       <ErrorMessage message={deleteError} />

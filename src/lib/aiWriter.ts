@@ -27,7 +27,9 @@ import {
 } from "@/lib/quotes";
 import { shuffle } from "@/lib/shuffle";
 import {
+  findSticker,
   offerStickers,
+  stickerChoices,
   withStickerText,
   type StickerOffer,
 } from "@/lib/stickers";
@@ -437,7 +439,10 @@ export type WrittenDm = {
 const maxAiChat = 30; // 2人の会話を覚えておく数
 
 export const dmLines = (messages: AiMessage[], social: Social) =>
-  messages.map((m) => `- ${nameOf(social, m.userId)}: ${m.text}`);
+  messages.map(
+    (m) =>
+      `- ${nameOf(social, m.userId)}: ${withStickerText(m, social)}${m.image ? "（画像を送った）" : ""}`,
+  );
 
 // ユーザーに記事を1つ書いてもらい、投稿する
 // 題材の候補はこちらで出し、その中で何をどう書くかは本人に任せる
@@ -1224,6 +1229,7 @@ export const writeDm = async (request: DmRequest) => {
   });
 
   const stickers = offerStickers(social, dmStickerRate, "貼るときだけ");
+  const reactable = isFirst ? null : stickerChoices(social);
   const instruction = [
     `あなたは次の人物になりきって、${isOwner ? "ブログの管理人" : "このブログをよく見に来る人"}「${name}」とDM（1対1のメッセージ）をしています。`,
     `名前: ${user.name}`,
@@ -1280,6 +1286,11 @@ export const writeDm = async (request: DmRequest) => {
           "imageNotes には、画像1枚につき1つずつ、渡された順番に、内容の説明を150文字くらいで書いてください（あとで思い出すためのメモ）。",
         ]
       : []),
+    ...(reactable
+      ? [
+          `reaction には、相手の最後のメッセージに付けるリアクションを、次から1つ選んで入れます: ${reactable.names.join("、")}。うれしい・おもしろい・応援したいなど、気持ちが動いたときだけで、3回に1回くらいです。ふだんは空の文字にします。つらい話には、笑うものや軽いものを付けないでください。`,
+        ]
+      : []),
     ...(request.canSendImage
       ? [
           "imagePrompt は、あなたが画像を1枚送るときに書きます。画像は messages と一緒に、すぐ相手へ届きます。",
@@ -1308,6 +1319,11 @@ export const writeDm = async (request: DmRequest) => {
         : []),
       withStickerText(m, social),
       ...(m.image ? [`（画像を送った: ${m.note ?? "付いている画像"}）`] : []),
+      ...(m.reactions?.mine && !m.isMine
+        ? [
+            `（${name}が、これに「${findSticker(social, m.reactions.mine)?.name ?? "いいね"}」のリアクションを付けた）`,
+          ]
+        : []),
     ].join(" ");
   const strings = { type: "ARRAY", items: { type: "STRING" } };
   const result = (await generateJson(
@@ -1332,6 +1348,7 @@ export const writeDm = async (request: DmRequest) => {
         ...(candidates.length > 0 && { quote: { type: "INTEGER" } }),
         messages: strings,
         ...(stickers && { sticker: { type: "STRING" } }),
+        ...(reactable && { reaction: { type: "STRING" } }),
         ...(images.length > 0 && { imageNotes: strings }),
         ...(request.canSendImage && { imagePrompt: { type: "STRING" } }),
       },
@@ -1360,6 +1377,7 @@ export const writeDm = async (request: DmRequest) => {
     texts,
     quote: candidates[Number(result?.quote) - 1]?.ref,
     sticker: stickers?.idOf(result?.sticker) ?? "",
+    reaction: reactable?.idOf(result?.reaction) ?? "",
     imageNotes: stringsOf(result?.imageNotes).map((n) => n.slice(0, 300)),
     imagePrompt:
       request.canSendImage && typeof result?.imagePrompt === "string"
@@ -1495,9 +1513,10 @@ export const pickReaders = (
   const quotedPerson = ref && quotedPersonId(social, ref);
   const quotedAuthorId =
     quotedPerson && !commenterIds.includes(quotedPerson) ? quotedPerson : null;
-  const dmIds = (social.postDms[postId] ?? [])
-    .map((m) => m.userId)
-    .filter((id) => !commenterIds.includes(id));
+  const dmIds = [
+    ...(social.postDms[postId] ?? []).map((m) => m.userId),
+    ...(social.postDmPartners[postId] ? [social.postDmPartners[postId]] : []),
+  ].filter((id) => !commenterIds.includes(id));
   const priority = (user: User) => {
     let score = Math.random();
     if (calledIds.includes(user.id)) score += 10; // @で呼ばれた人は必ず来る
@@ -1532,7 +1551,7 @@ export const writeComments = async (
   social: Social,
   fans: Map<string, string>,
   isPast: boolean, // 過去の記事に、あとから来たなら true
-): Promise<StoredComment[]> => {
+): Promise<{ added: StoredComment[]; reactions: Record<string, string> }> => {
   const authorId = authorIdOf(social, post.id);
   const existing = (social.comments[post.id] ?? []).slice(-12);
   const relations = peopleLines(social, [
@@ -1577,6 +1596,7 @@ export const writeComments = async (
   const call = caller && callee && { from: caller.label, to: callee };
 
   const stickers = offerStickers(social, commentStickerRate, "多くても1人だけ");
+  const { names: stickerNames, idOf } = stickerChoices(social);
   const instruction = [
     "ブログ記事のコメント欄に書き込む、次の人たちを演じ分けてください。",
     ...users.map(
@@ -1633,6 +1653,7 @@ export const writeComments = async (
     "ほめ合うだけにしないでください。意見が合わない、からかわれた、ライバルどうしなど、性格や関係から自然なら、反論したり張り合ったりしてかまいません。ただし、理由もなくけんかを始めないでください。",
     heatedRule,
     ...(stickers?.rules ?? []),
+    `reaction には、その人がこの記事を読んだ気持ちに合うリアクションを、次から1つ選んで入れます: ${stickerNames.join("、")}。悲しい話やまじめな話に、笑うものを付けないでください。`,
     ...fightRules,
     imageRule,
     "画像があるときは、2人以上が画像に触れてください。同じ所ばかりをほめず、表情・ポーズ・色使い・構図・背景など、それぞれ違う所を、その人らしい目のつけどころで具体的に話します。知り合いや自分が描かれていたら、そのことに反応してください。",
@@ -1670,6 +1691,7 @@ export const writeComments = async (
           alsoTo: { type: "ARRAY", items: { type: "STRING" } },
           text: { type: "STRING", description: "コメント本文" },
           isHeated: { type: "BOOLEAN" },
+          reaction: { type: "STRING" },
           ...(stickers && { sticker: { type: "STRING" } }),
           ...(call && {
             call: { type: "STRING", description: "いない人への呼びかけ" },
@@ -1681,15 +1703,17 @@ export const writeComments = async (
           "alsoTo",
           "text",
           "isHeated",
+          "reaction",
           ...(stickers ? ["sticker"] : []),
           ...(call ? ["call"] : []),
         ],
-        required: ["speaker", "replyTo", "text", "isHeated"],
+        required: ["speaker", "replyTo", "text", "isHeated", "reaction"],
       },
     },
   );
 
   const added: StoredComment[] = [];
+  const reactions: Record<string, string> = {}; // 人のID → 記事に付けるステッカー
   for (const item of Array.isArray(list) ? list : []) {
     const user = users[labels.indexOf(item?.speaker)];
     const text = typeof item?.text === "string" ? item.text.trim() : "";
@@ -1709,6 +1733,8 @@ export const writeComments = async (
     } else if (mine.length > 0) {
       continue; // ほかの人は1回に1つまで
     }
+    const reaction = idOf(item.reaction);
+    if (reaction && user.id !== authorId) reactions[user.id] = reaction;
     // 呼びかけは本文と分けて書いてもらい、ここで正しい相手の @ を付ける
     const calling =
       call && user === caller?.user && typeof item.call === "string"
@@ -1738,7 +1764,7 @@ export const writeComments = async (
   if (added.length === 0) {
     throw new GeminiError("AIの返事を読み取れませんでした", 502);
   }
-  return added;
+  return { added, reactions };
 };
 
 const maxFightComments = 60; // これ以上コメントのある記事では、言い合いを続けない

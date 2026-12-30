@@ -2,19 +2,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import dayjs from "dayjs";
-import type { Post } from "@/app/_types/Post";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import DeleteButton from "@/app/_components/DeleteButton";
+import LoadMore from "@/app/_components/LoadMore";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton } from "@/app/_components/styles";
-import { useApi } from "@/app/_utils/useApi";
+import { usePosts } from "@/app/_utils/usePosts";
 
 const Page: React.FC = () => {
-  const {
-    data: posts,
-    setData: setPosts,
-    error,
-  } = useApi<Post[]>("/api/posts?all=1");
+  const { posts, hasMore, error, loadMore, remove } = usePosts();
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   return (
@@ -63,9 +59,7 @@ const Page: React.FC = () => {
                 confirmMessage={`記事「${post.title}」を削除しますか？`}
                 onDeleted={() => {
                   setDeleteError(null);
-                  setPosts((prev) =>
-                    prev ? prev.filter((p) => p.id !== post.id) : prev,
-                  );
+                  remove(post.id);
                 }}
                 onError={setDeleteError}
               />
@@ -73,6 +67,7 @@ const Page: React.FC = () => {
           </li>
         ))}
       </ul>
+      <LoadMore hasMore={hasMore} onMore={loadMore} />
     </main>
   );
 };

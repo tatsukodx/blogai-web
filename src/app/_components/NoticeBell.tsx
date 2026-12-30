@@ -7,7 +7,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBell,
   faComment,
-  faHeart,
+  faFaceSmile,
   faPaperPlane,
 } from "@fortawesome/free-solid-svg-icons";
 import CountBadge from "@/app/_components/CountBadge";
@@ -17,7 +17,7 @@ import type { NoticeCounts } from "@/app/_types/Notice";
 const showTime = 6000; // ふきだしを出しておく時間 (ミリ秒)
 
 const items = [
-  { key: "like", icon: faHeart, label: "いいね" },
+  { key: "like", icon: faFaceSmile, label: "リアクション" },
   { key: "comment", icon: faComment, label: "コメント" },
   { key: "dm", icon: faPaperPlane, label: "DM" },
 ] as const;
@@ -27,7 +27,7 @@ const hasMore = (next: NoticeCounts, old: NoticeCounts | null) =>
   items.some(({ key }) => next[key] > (old?.[key] ?? 0));
 
 // ヘッダーのベル。まだ見ていない通知の数を出し、
-// 増えたときは、いいね・コメント・DMの数を、下のふきだしでしばらく見せる
+// 増えたときは、リアクション・コメント・DMの数を、下のふきだしでしばらく見せる
 const NoticeBell: React.FC = () => {
   const data = useUnread();
   const counts = data?.counts ?? null;

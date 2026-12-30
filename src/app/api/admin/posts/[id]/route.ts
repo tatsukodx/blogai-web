@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { addCalledComments } from "@/lib/addComments";
 import { removeUnusedImages } from "@/lib/cleanImages";
 import { asPostImages } from "@/lib/commentText";
+import { removeDmImages } from "@/lib/dm";
 import { linksFromContent } from "@/lib/postCategories";
 import { prisma } from "@/lib/prisma";
 import { denyUnlessCanEditPost } from "@/lib/auth";
@@ -57,13 +58,16 @@ export const DELETE = async (_req: Request, { params }: Context) => {
   if (denied) return denied;
   try {
     const post = await prisma.post.delete({ where: { id } });
-    const comments = (await readSocial()).comments[id] ?? [];
-    await removePostData(id); // いいねやコメントも一緒に消す
+    const social = await readSocial();
+    const comments = social.comments[id] ?? [];
+    const dmImages = (social.postDms[id] ?? []).flatMap((m) => m.image ?? []);
+    await removePostData(id); // リアクションやコメントも一緒に消す
     // 先にコメントを消しておかないと、「まだ使っている画像」とみなされて残る
     await removeUnusedImages(post);
     for (const comment of comments) {
       if (comment.image) await removeUnusedImages(asPostImages(comment));
     }
+    await removeDmImages(dmImages);
     return NextResponse.json({ msg: `「${post.title}」を削除しました。` });
   } catch (e) {
     if (hasPrismaCode(e, "P2025")) {

@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import Avatar from "@/app/_components/Avatar";
 import DeleteButton from "@/app/_components/DeleteButton";
-import PostList from "@/app/_components/PostList";
 import ProfileCard from "@/app/_components/ProfileCard";
 import UserBio from "@/app/_components/UserBio";
+import UserPosts from "@/app/_components/UserPosts";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import { primaryButton, subButton } from "@/app/_components/styles";
-import type { Post } from "@/app/_types/Post";
 import { appearances } from "@/app/_types/User";
 import type {
   Author,
@@ -28,10 +27,6 @@ const Page: React.FC = () => {
   const { data: users, error } = useApi<UserWithCount[]>("/api/users");
   const { data: guests } = useApi<GuestProfile[]>("/api/guests");
   const { data: profile } = useApi<Profile>("/api/profile");
-  const { data: allPosts, error: postsError } = useApi<Post[]>(
-    "/api/posts",
-    true,
-  );
   const [isWriting, setIsWriting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -39,8 +34,6 @@ const Page: React.FC = () => {
   if (!users) return <Loading />;
   const user = users.find((u) => u.id === id);
   if (!user) return <ErrorMessage message="ユーザーが見つかりませんでした" />;
-
-  const posts = allPosts?.filter((p) => p.author.id === id);
 
   // 関係のある相手の、名前とアイコン
   const relations = user.relations.flatMap(
@@ -86,7 +79,7 @@ const Page: React.FC = () => {
 
   return (
     <main>
-      <ProfileCard author={{ ...user, isAi: true }} posts={posts}>
+      <ProfileCard author={{ ...user, isAi: true }} authorId={id}>
         <UserBio
           key={id}
           userId={id}
@@ -165,7 +158,7 @@ const Page: React.FC = () => {
               </Link>
               <DeleteButton
                 url={`/api/users/${id}`}
-                confirmMessage={`「${user.name}」を削除しますか？\nコメント・いいね・DMも消えます。書いた記事は残ります。`}
+                confirmMessage={`「${user.name}」を削除しますか？\nコメント・リアクション・DMも消えます。書いた記事は残ります。`}
                 onDeleted={() => router.push("/users")}
                 onError={setActionError}
               />
@@ -179,12 +172,7 @@ const Page: React.FC = () => {
         )}
       </ProfileCard>
 
-      <h2 className="mt-6 mb-3 text-lg font-bold">投稿</h2>
-      <PostList
-        posts={posts}
-        error={postsError}
-        emptyText="まだ投稿がありません。"
-      />
+      <UserPosts authorId={id} />
     </main>
   );
 };

@@ -7,7 +7,7 @@ import {
   faAt,
   faComment,
   faEnvelope,
-  faHeart,
+  faFaceSmile,
   faQuoteLeft,
   faReply,
   type IconDefinition,
@@ -25,7 +25,7 @@ const looks: Record<NoticeKind, { icon: IconDefinition; color: string }> = {
   comment: { icon: faComment, color: "bg-emerald-400" },
   quote: { icon: faQuoteLeft, color: "bg-violet-400" },
   dm: { icon: faEnvelope, color: "bg-orange-400" },
-  like: { icon: faHeart, color: "bg-pink-400" },
+  like: { icon: faFaceSmile, color: "bg-pink-400" },
 };
 
 const messageOf = ({ kind, commentId, isMyComment }: Notice) => {
@@ -39,8 +39,8 @@ const messageOf = ({ kind, commentId, isMyComment }: Notice) => {
       : "があなたの記事を引用しました";
   }
   return commentId
-    ? "があなたのコメントにいいねしました"
-    : "があなたの記事にいいねしました";
+    ? "があなたのコメントにリアクションしました"
+    : "があなたの記事にリアクションしました";
 };
 
 const hrefOf = ({ kind, actors, postId, commentId }: Notice) =>
@@ -67,7 +67,7 @@ const Page: React.FC = () => {
       {!data && !error && <Loading />}
       {data?.notices.length === 0 && (
         <p className="text-mute">
-          まだ通知はありません。DM・返信・いいね・コメントや、@で呼ばれたときに届きます。
+          まだ通知はありません。DM・返信・リアクション・コメントや、@で呼ばれたときに届きます。
         </p>
       )}
       <ul className="divide-y divide-line">

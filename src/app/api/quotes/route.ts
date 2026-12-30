@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/apiError";
+import { getViewerId } from "@/lib/auth";
+import { copyDm, previewDm } from "@/lib/dmQuote";
 import { checkQuote, loadQuotes } from "@/lib/quotes";
 import { readSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
 
 // [GET] /api/quotes?quote=記事のID&comment=コメントのID 引用の枠に出す中身
+// ?dm=相手のID&messages=吹き出しのID,... 記事に載せる自分のDMの見本
 export const GET = async (req: Request) => {
   const params = new URL(req.url).searchParams;
   try {
     const social = await readSocial();
+    const dmUserId = params.get("dm");
+    if (dmUserId) {
+      const viewerId = await getViewerId();
+      const messages = copyDm(social, viewerId, {
+        userId: dmUserId,
+        messageIds: (params.get("messages") ?? "").split(","),
+      });
+      return messages
+        ? NextResponse.json(previewDm(social, viewerId, messages, dmUserId))
+        : errorResponse("載せるDMが見つかりませんでした", 404);
+    }
     const ref = await checkQuote(
       social,
       params.get("quote"),

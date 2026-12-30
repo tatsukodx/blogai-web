@@ -1,32 +1,47 @@
 "use client";
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import type { CategoryWithCount } from "@/app/_types/Category";
 import type { Post } from "@/app/_types/Post";
 import Aquarium from "@/app/_components/Aquarium";
 import PostList from "@/app/_components/PostList";
+import ViewSwitch from "@/app/_components/ViewSwitch";
 import { Loading } from "@/app/_components/Status";
 import { hashtagHref } from "@/lib/hashtags";
 import { useApi } from "@/app/_utils/useApi";
+import { usePosts } from "@/app/_utils/usePosts";
+
+const maxTags = 60;
 
 const Home: React.FC = () => {
-  const { data: posts, error } = useApi<Post[]>("/api/posts", true, true);
   const router = useRouter();
   const tag = useSearchParams().get("tag") ?? ""; // 空文字は「すべて」
+  const { posts, hasMore, error, loadMore } = usePosts({ tag });
+  const { data: latest } = useApi<Post[]>("/api/posts?limit=1", true, true);
+  const { data: categories } = useApi<CategoryWithCount[]>(
+    "/api/categories",
+    false,
+    true,
+  );
 
-  // 記事に付いているハッシュタグを、重複なしで集める
+  // 絞り込みに出すハッシュタグ。よく使われている順
   const tags = [
     ...new Set([
       ...(tag ? [tag] : []),
-      ...(posts ?? []).flatMap((post) => post.categories.map((c) => c.name)),
+      ...(categories ?? [])
+        .filter((c) => c.postCount > 0)
+        .sort((a, b) => b.postCount - a.postCount)
+        .slice(0, maxTags)
+        .map((c) => c.name),
     ]),
   ];
-  const shownPosts = tag
-    ? posts?.filter((post) => post.categories.some((c) => c.name === tag))
-    : posts;
 
   return (
     <main>
-      <Aquarium posts={posts} />
+      <Aquarium posts={latest} />
+      <div className="mb-4 flex justify-center">
+        <ViewSwitch current="list" />
+      </div>
       <div
         id="posts"
         className="mb-3 flex scroll-mt-18 items-center justify-between gap-3"
@@ -56,7 +71,9 @@ const Home: React.FC = () => {
         )}
       </div>
       <PostList
-        posts={shownPosts}
+        posts={posts}
+        hasMore={hasMore}
+        onMore={loadMore}
         error={error}
         emptyText="記事はまだありません。"
       />

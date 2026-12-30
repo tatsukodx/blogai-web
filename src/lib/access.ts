@@ -20,6 +20,7 @@ const friendActions: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/notices$/],
   ["PUT", /^\/api\/dm(\/[^/]+)?$/],
   ["POST", /^\/api\/dm\/[^/]+$/],
+  ["POST", /^\/api\/dm\/[^/]+\/reaction$/],
   ["DELETE", /^\/api\/dm\/[^/]+$/],
   ["POST", /^\/api\/stickers$/],
   ["DELETE", /^\/api\/stickers\/[^/]+$/],

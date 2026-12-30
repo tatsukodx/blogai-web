@@ -14,6 +14,7 @@ const NewPostButton: React.FC = () => {
     pathname.startsWith("/admin") ||
     pathname.startsWith("/dm") ||
     pathname === "/settings" ||
+    pathname === "/shorts" ||
     pathname === "/users/new" ||
     pathname.endsWith("/edit");
   if (isHidden) return null;

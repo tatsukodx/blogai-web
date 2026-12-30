@@ -1,5 +1,5 @@
 import { excerptOf, loadQuotes, quoteOf } from "@/lib/quotes";
-import { toPostDm } from "@/lib/aiDm";
+import { toPostDm } from "@/lib/dmQuote";
 import { withSocial, type Social } from "@/lib/social";
 
 // 投稿記事を取得するときに、どの項目を取り出すか
