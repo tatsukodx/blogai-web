@@ -4,6 +4,7 @@ import { findHashtags, splitLastHashtags } from "@/lib/hashtags";
 import { replaceImages } from "@/lib/postImages";
 import { prisma } from "@/lib/prisma";
 import { commentText } from "@/lib/commentText";
+import { canSee, isSecret } from "@/lib/secret";
 import { toStickerView } from "@/lib/stickers";
 import {
   commenterName,
@@ -55,9 +56,15 @@ const refKey = ({ postId, commentId = "" }: QuoteRef) =>
 export const isSameQuote = (a: QuoteRef, b: QuoteRef) =>
   refKey(a) === refKey(b);
 
-// 引用の枠に出す中身をまとめて取ってくる。元の記事が消されていたら null を返す関数になる
-export const loadQuotes = async (refs: QuoteRef[], social: Social) => {
-  const ids = [...new Set(refs.map((r) => r.postId))];
+// 引用の枠に出す中身をまとめて取ってくる。元の記事が消されていたり、見せられなかったりしたら null を返す関数になる
+export const loadQuotes = async (
+  refs: QuoteRef[],
+  social: Social,
+  viewerId: string,
+) => {
+  const ids = [...new Set(refs.map((r) => r.postId))].filter((id) =>
+    canSee(social, id, viewerId),
+  );
   const posts =
     ids.length > 0
       ? await prisma.post.findMany({
@@ -89,16 +96,21 @@ export const loadQuotes = async (refs: QuoteRef[], social: Social) => {
 };
 
 // 送られてきた引用が、本当にあるかを確かめる。なければ null
+// シークレット投稿は、書いた本人がDMで見せるときだけ引用できる (isForDm)
 export const checkQuote = async (
   social: Social,
   postId: unknown,
   commentId: unknown,
+  viewerId: string,
+  isForDm: boolean,
 ): Promise<QuoteRef | null> => {
   if (typeof postId !== "string") return null;
   const ref = {
     postId,
     ...(typeof commentId === "string" && commentId && { commentId }),
   };
+  if (!canSee(social, postId, viewerId)) return null;
+  if (!isForDm && isSecret(social, postId)) return null;
   if (ref.commentId && !findComment(social, ref)) return null;
   return (await prisma.post.count({ where: { id: postId } })) > 0 ? ref : null;
 };

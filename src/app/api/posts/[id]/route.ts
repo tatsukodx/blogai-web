@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getViewerId } from "@/lib/auth";
+import { denyUnlessCanSee, getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postSelect, toPosts } from "@/lib/postQuery";
 import { readSocial } from "@/lib/social";
@@ -10,6 +10,8 @@ type Context = { params: Promise<{ id: string }> };
 // [GET] /api/posts/[id] 投稿記事を1件取得
 export const GET = async (_req: Request, { params }: Context) => {
   const { id } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   try {
     const row = await prisma.post.findUnique({
       where: { id },

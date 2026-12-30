@@ -8,14 +8,20 @@ import { copyDm } from "@/lib/dmQuote";
 import { ensureGuest } from "@/lib/guests";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { checkQuote } from "@/lib/quotes";
-import { readSocial, updateSocial } from "@/lib/social";
+import {
+  readSocial,
+  removePostData,
+  setSecret,
+  updateSocial,
+} from "@/lib/social";
 import { parsePostInput, validatePost } from "@/lib/validators";
 
 // [POST] /api/admin/posts 投稿記事の新規作成
 export const POST = async (req: Request) => {
   const body = await readJson(req);
   const input = parsePostInput(body);
-  const { quoteId, quoteCommentId, dm } = (body ?? {}) as {
+  const { quoteId, quoteCommentId, dm, isSecret } = (body ?? {}) as {
+    isSecret?: unknown;
     quoteId?: unknown;
     quoteCommentId?: unknown;
     dm?: { userId?: unknown; messageIds?: unknown }; // 載せる自分のDM
@@ -31,7 +37,13 @@ export const POST = async (req: Request) => {
     const quote =
       quoteId === undefined
         ? null
-        : await checkQuote(await readSocial(), quoteId, quoteCommentId);
+        : await checkQuote(
+            await readSocial(),
+            quoteId,
+            quoteCommentId,
+            viewerIdOf(session),
+            false,
+          );
     if (quoteId !== undefined && !quote) {
       return errorResponse("引用するものが見つかりません", 404);
     }
@@ -43,16 +55,25 @@ export const POST = async (req: Request) => {
       return errorResponse("載せるDMが見つかりません", 404);
     }
     const links = await linksFromContent(input.content);
+    const isOwner = session.role === "owner";
+    const viewerId = viewerIdOf(session);
+    const id = crypto.randomUUID();
+    // 記事ができた瞬間から隠れているように、先に印を付けておく
+    if (isSecret === true) {
+      await updateSocial((social) => {
+        if (!isOwner) social.authors[id] = viewerId;
+        setSecret(social, id, true);
+      });
+    }
     const post = await prisma.post.create({
       data: {
+        id,
         ...input,
         categories: {
           create: links,
         },
       },
     });
-    const isOwner = session.role === "owner";
-    const viewerId = viewerIdOf(session);
     try {
       await ensureGuest(session);
       await updateSocial((social) => {
@@ -73,6 +94,7 @@ export const POST = async (req: Request) => {
     } catch (e) {
       // 書いた人を記録できなければ、管理人の記事に見えてしまうので取り消す
       await prisma.post.delete({ where: { id: post.id } });
+      await removePostData(post.id).catch(console.error);
       throw e;
     }
     after(() => addFirstComments(post.id)); // 返事をしたあとに、裏で行う

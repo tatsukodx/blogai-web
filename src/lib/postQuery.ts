@@ -32,6 +32,7 @@ export const toPosts = async (
   const toQuote = await loadQuotes(
     rows.flatMap((row) => quoteOf(social, row.id) ?? []),
     social,
+    viewerId,
   );
   return rows.map((row) =>
     withSocial(

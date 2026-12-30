@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faLock } from "@fortawesome/free-solid-svg-icons";
 import Avatar from "@/app/_components/Avatar";
 import type { Author } from "@/app/_types/User";
 import { timeAgo } from "@/app/_utils/timeAgo";
@@ -8,6 +10,7 @@ type Props = {
   author: Author;
   createdAt: string;
   byGemma?: boolean; // 予備の Gemma が書いたものか
+  isSecret?: boolean; // シークレット投稿か
 };
 
 export const AiBadge: React.FC = () => (
@@ -24,8 +27,24 @@ export const GemmaBadge: React.FC = () => (
   </span>
 );
 
+// 自分とAIユーザーだけが見られる記事の印
+export const SecretBadge: React.FC = () => (
+  <span
+    title="人間では、あなただけが見られます"
+    className="shrink-0 rounded bg-violet-400 px-1.5 text-xs font-bold whitespace-nowrap text-ink"
+  >
+    <FontAwesomeIcon icon={faLock} className="mr-1" />
+    シークレット
+  </span>
+);
+
 // 「アイコン・名前・投稿した時間」の行
-const AuthorLine: React.FC<Props> = ({ author, createdAt, byGemma }) => {
+const AuthorLine: React.FC<Props> = ({
+  author,
+  createdAt,
+  byGemma,
+  isSecret,
+}) => {
   const href = profileHref(author.id);
   const name = (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -44,6 +63,7 @@ const AuthorLine: React.FC<Props> = ({ author, createdAt, byGemma }) => {
       )}
       {author.isAi && <AiBadge />}
       {byGemma && <GemmaBadge />}
+      {isSecret && <SecretBadge />}
       {author.id.startsWith("guest") && (
         <span className="rounded bg-line px-1.5 text-xs text-mute">友達</span>
       )}

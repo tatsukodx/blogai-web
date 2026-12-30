@@ -76,6 +76,7 @@ const Slide: React.FC<SlideProps> = ({ post, onChange }) => {
           author={post.author}
           createdAt={post.createdAt}
           byGemma={post.byGemma}
+          isSecret={post.isSecret}
         />
         {/* 入りきらない文は、下のほうを薄くして続きがあることを見せる */}
         <Link

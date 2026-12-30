@@ -10,6 +10,7 @@ import { postAs } from "@/lib/postAs";
 import { GeminiError } from "@/lib/gemini";
 import { shuffle } from "@/lib/shuffle";
 import { prisma } from "@/lib/prisma";
+import { canSee } from "@/lib/secret";
 import { readSocial, updateSocial, type Social } from "@/lib/social";
 
 const recentPosts = 20; // いいねが付きやすい、新しい記事の数
@@ -175,7 +176,14 @@ export const POST = async () => {
         !next &&
         activeUsers(social).length > 0 &&
         now >= social.nextPastAt;
-      const past = canVisit ? pickPastPost(posts, social, now) : undefined;
+      const past = canVisit
+        ? pickPastPost(
+            // 記事の題名が画面に出るので、見せられない記事は選ばない
+            posts.filter(({ id }) => canSee(social, id, viewerId)),
+            social,
+            now,
+          )
+        : undefined;
       if (past) social.nextPastAt = now + nextPastInterval();
 
       // 4. 今サイトを開いている人に、DMで話しかける人を決める

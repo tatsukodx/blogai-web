@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse, readJson } from "@/lib/apiError";
-import { getViewerId } from "@/lib/auth";
+import { denyUnlessCanSee, getViewerId } from "@/lib/auth";
 import {
   idsForComment,
   parseReaction,
@@ -15,6 +15,8 @@ type Context = { params: Promise<{ id: string; commentId: string }> };
 // [POST] コメントにリアクションする。sticker が null なら外す
 export const POST = async (req: Request, { params }: Context) => {
   const { id, commentId } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   const sticker = parseReaction(await readJson(req));
   if (sticker === undefined) {
     return errorResponse("リクエストの形式が正しくありません", 400);

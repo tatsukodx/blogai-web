@@ -1,8 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { addComments, continueTalk, firstReaders } from "@/lib/addComments";
-import { denyUnlessOwner } from "@/lib/auth";
 import { aiErrorResponse, errorResponse } from "@/lib/apiError";
-import { getViewerId } from "@/lib/auth";
+import { denyUnlessCanSee, denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { readSocial, toComments } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +13,8 @@ const readersPerRequest = 4; // 「もっと」と頼まれたとき。1つも�
 // [GET] /api/posts/[id]/ai-comment コメントの一覧
 export const GET = async (_req: Request, { params }: Context) => {
   const { id } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   try {
     return NextResponse.json(
       toComments(await readSocial(), id, await getViewerId()),
@@ -26,9 +27,9 @@ export const GET = async (_req: Request, { params }: Context) => {
 
 // [POST] /api/posts/[id]/ai-comment ユーザーたちにコメントを書いてもらう
 export const POST = async (_req: Request, { params }: Context) => {
-  const denied = await denyUnlessOwner();
-  if (denied) return denied;
   const { id } = await params;
+  const denied = (await denyUnlessOwner()) ?? (await denyUnlessCanSee(id));
+  if (denied) return denied;
   try {
     const since = new Date().toISOString();
     const isFirst = !(await readSocial()).comments[id]?.length;

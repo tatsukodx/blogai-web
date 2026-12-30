@@ -40,6 +40,7 @@ const PostSummary: React.FC<Props> = (props) => {
         author={post.author}
         createdAt={post.createdAt}
         byGemma={post.byGemma}
+        isSecret={post.isSecret}
       />
       <Link href={`/posts/${post.id}`} className="group mt-3 block">
         <h2 className="text-lg font-bold break-words group-hover:underline">

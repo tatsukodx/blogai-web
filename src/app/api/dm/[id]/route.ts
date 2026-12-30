@@ -74,7 +74,13 @@ export const POST = async (req: Request, { params }: Context) => {
     await ensureGuest(session);
     const hasQuote = body?.quoteId !== undefined;
     const quote = hasQuote
-      ? await checkQuote(await readSocial(), body.quoteId, body.quoteCommentId)
+      ? await checkQuote(
+          await readSocial(),
+          body.quoteId,
+          body.quoteCommentId,
+          viewerId,
+          true,
+        )
       : null;
     if (hasQuote && !quote) {
       return errorResponse("引用するものが見つかりません", 404);

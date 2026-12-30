@@ -2,6 +2,7 @@ import type { StoredNotice } from "@/app/_types/Notice";
 import { findMentions } from "@/lib/mentions";
 import { activeUsers } from "@/lib/appear";
 import { quotedPersonId, quoteOf } from "@/lib/quotes";
+import { canSee } from "@/lib/secret";
 import { isReplyTo, type Social, type StoredComment } from "@/lib/social";
 
 // 通知を受け取るのは人間 (管理人と友達) だけ。AIユーザーには送らない
@@ -24,6 +25,7 @@ const add = (
 ) => {
   const viewerId = toViewerId(receiverId);
   if (!viewerId || toViewerId(actorId) === viewerId) return; // 自分がしたことは知らせない
+  if (!canSee(social, notice.postId, viewerId)) return;
   const list = social.notices[viewerId] ?? [];
   const createdAt = new Date().toISOString();
 

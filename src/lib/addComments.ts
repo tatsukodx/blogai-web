@@ -20,6 +20,7 @@ import { noteImages } from "@/lib/imageNotes";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
 import { findComment, quoteOf, talkLines } from "@/lib/quotes";
+import { isSecret } from "@/lib/secret";
 import {
   commenterName,
   readSocial,
@@ -48,7 +49,8 @@ const findPost = async (postId: string) => {
   if (!post) throw new GeminiError("投稿記事が見つかりませんでした", 404);
   // ほかの記事を引用していれば、その内容もコメントする人に伝える
   const social = await readSocial();
-  const ref = quoteOf(social, postId);
+  const quoteRef = quoteOf(social, postId);
+  const ref = quoteRef && !isSecret(social, quoteRef.postId) ? quoteRef : null;
   const quoted = ref
     ? await prisma.post.findUnique({ where: { id: ref.postId }, select })
     : null;
@@ -57,6 +59,7 @@ const findPost = async (postId: string) => {
   const card = toPostDm(social, postId);
   return {
     ...post,
+    isSecret: isSecret(social, postId),
     ...(dm && {
       dm: {
         partnerName: card!.members[1].name,

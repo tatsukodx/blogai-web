@@ -15,6 +15,7 @@ import { findMentions } from "@/lib/mentions";
 import { addNotices, topUpLikes } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
 import { idsForComment, idsForPost, toReactions } from "@/lib/reactions";
+import { isSecret } from "@/lib/secret";
 import { toStickerView, type StoredSticker } from "@/lib/stickers";
 import { firstWords } from "@/lib/topics";
 import { syncRelations } from "@/lib/relations";
@@ -83,6 +84,7 @@ export type Social = {
   lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
+  secretPosts: string[]; // シークレット投稿の記事のID
   gemmaPosts: string[]; // 予備の Gemma が書いた記事のID
 };
 
@@ -125,6 +127,7 @@ const initialSocial = (): Social => ({
   lastAutoPost: null,
   nextPastAt: 0,
   madeImages: [],
+  secretPosts: [],
   gemmaPosts: [],
 });
 
@@ -356,6 +359,7 @@ type BasePost = Omit<
   | "commentCount"
   | "isCoverMade"
   | "byGemma"
+  | "isSecret"
 >;
 
 // DB の記事に、書いた人・リアクション・コメント数を付け足す
@@ -378,10 +382,26 @@ export const withSocial = (
       viewerId,
       idsForPost(social, choices),
     ),
+    isSecret: isSecret(social, post.id),
     byGemma: social.gemmaPosts.includes(post.id),
     isCoverMade: social.madeImages.includes(post.coverImageURL),
     commentCount: social.comments[post.id]?.length ?? 0,
   };
+};
+
+// コメントに写してある、引用した記事の内容を書きかえる
+const hideQuoteText = (social: Social, postId: string, text: string) => {
+  for (const comment of Object.values(social.comments).flat()) {
+    if (comment.quote?.postId === postId) comment.quote.text = text;
+  }
+};
+
+// 記事を、シークレットにしたり、みんなに公開したりする
+export const setSecret = (social: Social, postId: string, value: boolean) => {
+  social.secretPosts = social.secretPosts.filter((id) => id !== postId);
+  if (!value) return;
+  social.secretPosts.push(postId);
+  hideQuoteText(social, postId, "今は見られない記事");
 };
 
 export const removePostData = (postId: string) =>
@@ -394,11 +414,10 @@ export const removePostData = (postId: string) =>
     delete social.quotedComments[postId];
     delete social.postDms[postId];
     delete social.postDmPartners[postId];
+    social.secretPosts = social.secretPosts.filter((id) => id !== postId);
     social.gemmaPosts = social.gemmaPosts.filter((id) => id !== postId);
     // 消した記事の中身が、引用したコメントに残らないようにする
-    for (const comment of Object.values(social.comments).flat()) {
-      if (comment.quote?.postId === postId) comment.quote.text = "消された記事";
-    }
+    hideQuoteText(social, postId, "消された記事");
     for (const viewerId of Object.keys(social.notices)) {
       social.notices[viewerId] = social.notices[viewerId].filter(
         (n) => n.postId !== postId,

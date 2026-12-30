@@ -13,9 +13,9 @@ export const GET = async (req: Request) => {
   const params = new URL(req.url).searchParams;
   try {
     const social = await readSocial();
+    const viewerId = await getViewerId();
     const dmUserId = params.get("dm");
     if (dmUserId) {
-      const viewerId = await getViewerId();
       const messages = copyDm(social, viewerId, {
         userId: dmUserId,
         messageIds: (params.get("messages") ?? "").split(","),
@@ -28,8 +28,10 @@ export const GET = async (req: Request) => {
       social,
       params.get("quote"),
       params.get("comment"),
+      viewerId,
+      true,
     );
-    const quote = ref && (await loadQuotes([ref], social))(ref);
+    const quote = ref && (await loadQuotes([ref], social, viewerId))(ref);
     return quote
       ? NextResponse.json(quote)
       : errorResponse("引用するものが見つかりませんでした", 404);

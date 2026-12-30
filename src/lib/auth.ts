@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { errorResponse } from "@/lib/apiError";
 import { countUp, todayInJapan } from "@/lib/counter";
 import { readSocial, type Social } from "@/lib/social";
+import { canSee } from "@/lib/secret";
 import { readToken, sessionCookie, type Session } from "@/lib/session";
 
 export const getSession = async (): Promise<Session | null> =>
@@ -21,7 +22,14 @@ export const getViewerId = async () => viewerIdOf(await getSession());
 
 // 記事を直したり消したりできるか。管理人はどれでも、友達は自分の記事だけ
 export const canEditPost = (social: Social, postId: string, viewerId: string) =>
-  viewerId === "me" || social.authors[postId] === viewerId;
+  canSee(social, postId, viewerId) &&
+  (viewerId === "me" || social.authors[postId] === viewerId);
+
+// ほかの人のシークレット投稿なら、無い記事と同じ返事をして断る
+export const denyUnlessCanSee = async (postId: string) =>
+  canSee(await readSocial(), postId, await getViewerId())
+    ? null
+    : errorResponse("投稿記事が見つかりませんでした", 404);
 
 export const denyUnlessCanEditPost = async (postId: string) =>
   canEditPost(await readSocial(), postId, await getViewerId())

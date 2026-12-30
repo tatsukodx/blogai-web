@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse, readJson } from "@/lib/apiError";
-import { getViewerId } from "@/lib/auth";
+import { denyUnlessCanSee, getViewerId } from "@/lib/auth";
 import { idsForPost, parseReaction, react, toReactions } from "@/lib/reactions";
 import { readSocial, updateSocial } from "@/lib/social";
 import { findSticker } from "@/lib/stickers";
@@ -11,6 +11,8 @@ type Context = { params: Promise<{ id: string }> };
 // [POST] /api/posts/[id]/like 記事にリアクションする。sticker が null なら外す
 export const POST = async (req: Request, { params }: Context) => {
   const { id } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   const sticker = parseReaction(await readJson(req));
   if (sticker === undefined) {
     return errorResponse("リクエストの形式が正しくありません", 400);

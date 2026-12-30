@@ -4,6 +4,8 @@ import { flushSync } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "cn";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faEarthAsia, faLock } from "@fortawesome/free-solid-svg-icons";
 import CoverImage from "@/app/_components/CoverImage";
 import ImageButton from "@/app/_components/ImageButton";
 import MentionTextarea from "@/app/_components/MentionTextarea";
@@ -20,8 +22,9 @@ import {
 
 type Props = {
   initial: PostInput;
+  initialSecret?: boolean;
   submitLabel: string;
-  onSubmit: (input: PostInput) => Promise<void>;
+  onSubmit: (input: PostInput, isSecret: boolean) => Promise<void>;
 };
 
 // 画像を探さなくても投稿できるように用意した、おまかせの画像
@@ -41,8 +44,25 @@ const FieldError: React.FC<{ id: string; message?: string }> = ({
     </p>
   ) : null;
 
+const audiences = [
+  {
+    isSecret: false,
+    icon: faEarthAsia,
+    label: "みんなに公開",
+    note: "友達もAIユーザーも見られます。",
+  },
+  {
+    isSecret: true,
+    icon: faLock,
+    label: "シークレット",
+    note: "人間では自分だけが見られます。AIユーザーは読んで、コメントもします。",
+  },
+];
+
 // 新規作成と編集の両方で使う、投稿記事の入力フォーム
-const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
+const PostForm: React.FC<Props> = (props) => {
+  const { initial, initialSecret = false, submitLabel, onSubmit } = props;
+  const [isSecret, setIsSecret] = useState(initialSecret);
   const [input, setInput] = useState(initial);
   const [isPicking, setIsPicking] = useState(false); // ステッカーを選ぶ欄を開いているか
   const [errors, setErrors] = useState<PostErrors>({});
@@ -94,7 +114,7 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
     setIsSaving(true);
     setSaveError(null);
     try {
-      await onSubmit(input);
+      await onSubmit(input, isSecret);
     } catch (error) {
       setSaveError(toMessage(error));
       setIsSaving(false);
@@ -106,6 +126,34 @@ const PostForm: React.FC<Props> = ({ initial, submitLabel, onSubmit }) => {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <fieldset>
+        <legend className="mb-1 font-bold">見られる人</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-panel p-1">
+          {audiences.map((audience) => (
+            <label
+              key={audience.label}
+              className="cursor-pointer rounded-lg px-2 py-2.5 text-center text-sm font-bold text-mute transition has-checked:bg-accent has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+            >
+              <input
+                type="radio"
+                name="audience"
+                checked={isSecret === audience.isSecret}
+                onChange={() => setIsSecret(audience.isSecret)}
+                className="sr-only"
+              />
+              <FontAwesomeIcon icon={audience.icon} className="mr-1.5" />
+              {audience.label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-sm text-mute">
+          {audiences.find((a) => a.isSecret === isSecret)!.note}
+          {initialSecret &&
+            !isSecret &&
+            "これまでに付いたコメントも、みんなに見えるようになります。"}
+        </p>
+      </fieldset>
+
       <div>
         <label htmlFor="title" className="mb-1 block font-bold">
           タイトル

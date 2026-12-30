@@ -79,10 +79,14 @@ const othersInTalk = (
 const smallButton =
   "cursor-pointer rounded-full px-2.5 py-1 text-sm text-mute hover:bg-line hover:text-fog";
 
-type Props = { postId: string; isMine: boolean };
+type Props = {
+  postId: string;
+  isMine: boolean;
+  isSecret: boolean; // シークレット投稿なら、引用のボタンを出さない
+};
 
 // 記事のコメント欄。まだAIのコメントが無ければ、自動で書き込みに来る
-const Comments: React.FC<Props> = ({ postId, isMine }) => {
+const Comments: React.FC<Props> = ({ postId, isMine, isSecret }) => {
   const url = `/api/posts/${postId}/ai-comment`;
   const myUrl = `/api/posts/${postId}/comments`; // 自分のコメント用
   const isOwner = useIsOwner();
@@ -325,12 +329,14 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
                   >
                     返信
                   </button>
-                  <Link
-                    href={`/admin/posts/new?${quoteQuery(postId, comment.id)}`}
-                    className={smallButton}
-                  >
-                    引用
-                  </Link>
+                  {!isSecret && (
+                    <Link
+                      href={`/admin/posts/new?${quoteQuery(postId, comment.id)}`}
+                      className={smallButton}
+                    >
+                      引用
+                    </Link>
+                  )}
                   <Link
                     href={`/dm?${quoteQuery(postId, comment.id)}`}
                     className={smallButton}

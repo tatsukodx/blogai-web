@@ -5,6 +5,7 @@ import { getViewerId } from "@/lib/auth";
 import { commentSummary } from "@/lib/commentText";
 import { isUnread } from "@/lib/dm";
 import { prisma } from "@/lib/prisma";
+import { canSee } from "@/lib/secret";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 import { withStickerText } from "@/lib/stickers";
 
@@ -17,11 +18,12 @@ export const GET = async (req: Request) => {
     const viewerId = await getViewerId();
     const social = await readSocial();
     const readAt = social.noticeReadAt[viewerId] ?? "";
-    // 消されたコメントについての通知は出さない
+    // 消されたコメントや、あとからシークレットになった記事の通知は出さない
     const list = (social.notices[viewerId] ?? []).filter(
       (n) =>
-        !n.commentId ||
-        social.comments[n.postId]?.some((c) => c.id === n.commentId),
+        canSee(social, n.postId, viewerId) &&
+        (!n.commentId ||
+          social.comments[n.postId]?.some((c) => c.id === n.commentId)),
     );
     // まだ読んでいないDM。開いている間に届いた返事で鳴らないよう、20秒待つ
     const limit = new Date(Date.now() - 20_000).toISOString();

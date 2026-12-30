@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import dayjs from "dayjs";
+import { SecretBadge } from "@/app/_components/AuthorLine";
 import CategoryBadge from "@/app/_components/CategoryBadge";
 import DeleteButton from "@/app/_components/DeleteButton";
 import LoadMore from "@/app/_components/LoadMore";
@@ -39,7 +40,7 @@ const Page: React.FC = () => {
                 href={`/posts/${post.id}`}
                 className="font-bold break-words hover:underline"
               >
-                {post.title}
+                {post.isSecret && <SecretBadge />} {post.title}
               </Link>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-mute">
                 <span className="mr-1">

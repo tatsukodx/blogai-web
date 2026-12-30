@@ -14,3 +14,18 @@ export const linksFromContent = async (content: string) => {
   );
   return categories.map(({ id }) => ({ categoryId: id }));
 };
+
+// 記事に付いていたカテゴリのID
+export const categoryIdsOf = async (postId: string) => {
+  const rows = await prisma.category.findMany({
+    select: { id: true },
+    where: { posts: { some: { postId } } },
+  });
+  return rows.map(({ id }) => id);
+};
+
+// もうどの記事にも付いていないものを消す。シークレット投稿でだけ使ったタグの名前が、一覧に残らないようにする
+export const removeUnusedCategories = (ids: string[]) =>
+  prisma.category.deleteMany({
+    where: { id: { in: ids }, posts: { none: {} } },
+  });

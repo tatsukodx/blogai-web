@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { userLimits } from "@/app/_types/User";
 import { errorResponse, readJson } from "@/lib/apiError";
-import { getSession, viewerIdOf } from "@/lib/auth";
+import { denyUnlessCanSee, getSession, viewerIdOf } from "@/lib/auth";
 import { ensureGuest } from "@/lib/guests";
 import { isUploadedImage } from "@/lib/postImages";
 import { prisma } from "@/lib/prisma";
 import { excerptOf } from "@/lib/quotes";
-import { toAuthor, toComments, updateSocial } from "@/lib/social";
+import { isSecret } from "@/lib/secret";
+import { readSocial, toAuthor, toComments, updateSocial } from "@/lib/social";
 import { findSticker } from "@/lib/stickers";
 
 const maxAlsoTo = 8; // まとめて返信できる人数 (1人目を除く)
@@ -16,6 +17,8 @@ type Context = { params: Promise<{ id: string }> };
 // [POST] /api/posts/[id]/comments 見ている人 (管理人か友達) のコメントを書き込む
 export const POST = async (req: Request, { params }: Context) => {
   const { id } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   const body = (await readJson(req)) as {
     text?: unknown;
     sticker?: unknown;
@@ -53,7 +56,8 @@ export const POST = async (req: Request, { params }: Context) => {
     if ((await prisma.post.count({ where: { id } })) === 0) {
       return errorResponse("投稿記事が見つかりませんでした", 404);
     }
-    const quoted = quoteId
+    const canQuote = quoteId && !isSecret(await readSocial(), quoteId);
+    const quoted = canQuote
       ? await prisma.post.findUnique({
           where: { id: quoteId },
           select: { id: true, title: true, content: true },

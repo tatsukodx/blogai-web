@@ -20,7 +20,9 @@ const PostPicker: React.FC<Props> = ({ excludeId, onChoose }) => {
     return () => clearTimeout(timer);
   }, [keyword]);
   const { posts, error } = usePosts({ q: word });
-  const found = posts?.filter(({ id }) => id !== excludeId);
+  const found = posts?.filter(
+    ({ id, isSecret }) => id !== excludeId && !isSecret, // シークレット投稿は引用できない
+  );
   return (
     <div className="w-full min-w-0 space-y-2 rounded-xl border border-line bg-panel p-3">
       <input

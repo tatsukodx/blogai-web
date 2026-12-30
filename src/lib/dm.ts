@@ -62,6 +62,7 @@ export const toMessageViews = async (
   const toQuote = await loadQuotes(
     messages.flatMap((m) => m.quote ?? []),
     social,
+    viewerId,
   );
   return messages.map(({ quote, sticker, reactions, ...message }) => ({
     ...message,
@@ -157,7 +158,7 @@ export const receiveDm = async (
   // 今回の分は中身までくわしく、前の分は題名だけを伝える
   const unanswered = history.slice(lastReply + 1).map((m) => m.id);
   const recent = history.slice(-20);
-  const quoteNotes = await describeQuotes(recent, unanswered, social);
+  const quoteNotes = await describeQuotes(recent, unanswered, social, viewerId);
   // つらい話の途中などで割り込まないよう、返事のときは毎回は候補を渡さない
   const canQuote = isFirst || Math.random() < replyQuoteRate;
   const candidates = canQuote

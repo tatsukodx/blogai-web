@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { addReplies, continueChat, continueTalk } from "@/lib/addComments";
-import { getViewerId } from "@/lib/auth";
+import { denyUnlessCanSee, getViewerId } from "@/lib/auth";
 import { toComments } from "@/lib/social";
 import { aiErrorResponse } from "@/lib/apiError";
 
@@ -9,6 +9,8 @@ type Context = { params: Promise<{ id: string; commentId: string }> };
 // [POST] 自分のコメントに、AIユーザーから返事をもらう
 export const POST = async (_req: Request, { params }: Context) => {
   const { id, commentId } = await params;
+  const denied = await denyUnlessCanSee(id);
+  if (denied) return denied;
   const viewerId = await getViewerId();
   try {
     const since = new Date().toISOString();

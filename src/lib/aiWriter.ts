@@ -25,6 +25,7 @@ import {
   threadOf,
   toWhom,
 } from "@/lib/quotes";
+import { canSee, isSecret } from "@/lib/secret";
 import { shuffle } from "@/lib/shuffle";
 import {
   findSticker,
@@ -76,6 +77,7 @@ const imageRule =
 
 type PostText = {
   id: string;
+  isSecret?: boolean; // シークレット投稿か
   title: string;
   content: string;
   coverImageURL: string;
@@ -116,6 +118,11 @@ const postLines = (post: PostText, social: Social): string[] => {
   const cover = social.imageNotes[post.coverImageURL];
   return [
     `記事のタイトル: ${post.title}`,
+    ...(post.isSecret
+      ? [
+          "（シークレット投稿。読めるのは、書いた人と、このブログの住人だけです。それ以外の人を「@」で呼ばないでください）",
+        ]
+      : []),
     ...(cover ? [`表紙${imageText(cover)}`] : []),
     "",
     "記事の本文:",
@@ -460,13 +467,26 @@ export const writePost = async (
     orderBy: { createdAt: "desc" },
   } as const;
   const [recent, mine, tags] = await Promise.all([
-    prisma.post.findMany({ ...newest, take: 80 }),
+    // シークレット投稿は、引用したり、まねしたりしないよう、見せない
+    prisma.post.findMany({
+      ...newest,
+      where: { id: { notIn: social.secretPosts } },
+      take: 80,
+    }),
     prisma.post.findMany({
       ...newest,
       where: { id: { in: myPostIds } },
       take: 8,
     }),
-    prisma.category.findMany({ select: { name: true } }),
+    prisma.category.findMany({
+      select: { name: true },
+      where: {
+        OR: [
+          { posts: { none: {} } },
+          { posts: { some: { postId: { notIn: social.secretPosts } } } },
+        ],
+      },
+    }),
   ]);
   const relations = linesAbout(social, user);
   const genres = pickGenres(social.recentGenres);
@@ -1004,6 +1024,7 @@ export const pickQuoteCandidates = async (
 ): Promise<{ ref: QuoteRef; text: string }[]> => {
   const recent = await prisma.post.findMany({
     select: { id: true, title: true, content: true },
+    where: { id: { notIn: social.secretPosts } },
     orderBy: { createdAt: "desc" },
     take: 30,
   });
@@ -1053,8 +1074,11 @@ export const describeQuotes = async (
   messages: Message[],
   fullIds: string[],
   social: Social,
+  viewerId: string,
 ): Promise<Map<string, string>> => {
-  const quoting = messages.filter((m) => m.quote);
+  const quoting = messages.filter(
+    (m) => m.quote && canSee(social, m.quote.postId, viewerId),
+  );
   const posts =
     quoting.length > 0
       ? await prisma.post.findMany({
@@ -1135,10 +1159,17 @@ const describeMentioned = async (
         where: {
           id:
             id === "owner"
-              ? { notIn: Object.keys(social.authors) }
+              ? {
+                  notIn: [
+                    ...Object.keys(social.authors),
+                    ...social.secretPosts,
+                  ],
+                }
               : {
                   in: Object.keys(social.authors).filter(
-                    (postId) => social.authors[postId] === id,
+                    (postId) =>
+                      social.authors[postId] === id &&
+                      !isSecret(social, postId),
                   ),
                 },
         },
@@ -1596,6 +1627,8 @@ export const writeComments = async (
       ...calledIds,
       ...users.map((u) => u.id),
       ...existing.map((c) => c.userId),
+      // シークレット投稿には、人間を呼んでも読めない
+      ...(post.isSecret ? ["owner", ...Object.keys(social.guests)] : []),
     ]);
   const call = caller && callee && { from: caller.label, to: callee };
 

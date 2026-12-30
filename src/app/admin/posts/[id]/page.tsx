@@ -27,8 +27,11 @@ const Page: React.FC = () => {
     );
   }
 
-  const updatePost = async (input: PostInput) => {
-    await apiFetch(`/api/admin/posts/${id}`, "PUT", input);
+  const updatePost = async (input: PostInput, isSecret: boolean) => {
+    await apiFetch(`/api/admin/posts/${id}`, "PUT", {
+      ...input,
+      isSecret,
+    });
     router.push(isOwner ? "/admin/posts" : `/posts/${id}`);
   };
 
@@ -54,6 +57,7 @@ const Page: React.FC = () => {
           ),
           coverImageURL: post.coverImageURL,
         }}
+        initialSecret={post.isSecret}
         submitLabel="変更を保存"
         onSubmit={updatePost}
       />

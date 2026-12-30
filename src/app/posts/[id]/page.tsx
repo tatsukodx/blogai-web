@@ -39,6 +39,7 @@ const Page: React.FC = () => {
           author={post.author}
           createdAt={post.createdAt}
           byGemma={post.byGemma}
+          isSecret={post.isSecret}
         />
         <h1 className="text-2xl font-bold break-words">{post.title}</h1>
         {post.coverImageURL && (
@@ -84,12 +85,14 @@ const Page: React.FC = () => {
             >
               DM
             </Link>
-            <Link
-              href={`/admin/posts/new?${quoteQuery(post.id)}`}
-              className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
-            >
-              引用
-            </Link>
+            {!post.isSecret && (
+              <Link
+                href={`/admin/posts/new?${quoteQuery(post.id)}`}
+                className="rounded-full px-2.5 py-1 text-sm whitespace-nowrap text-mute hover:bg-line hover:text-fog"
+              >
+                引用
+              </Link>
+            )}
             {post.canEdit && (
               <Link
                 href={`/admin/posts/${post.id}`}
@@ -111,7 +114,12 @@ const Page: React.FC = () => {
         </div>
       </article>
       <ErrorMessage message={deleteError} />
-      <Comments key={post.id} postId={post.id} isMine={post.canEdit} />
+      <Comments
+        key={post.id}
+        postId={post.id}
+        isMine={post.canEdit}
+        isSecret={post.isSecret}
+      />
     </main>
   );
 };

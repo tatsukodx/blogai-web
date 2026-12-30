@@ -37,7 +37,7 @@ const DmPreview: React.FC<{ userId: string; messages: string }> = (props) => {
     <>
       <DmCard dm={dm} />
       <p className="mt-2 text-sm text-mute">
-        このDMは、投稿すると、ログインしている全員が読めるようになります。
+        「みんなに公開」で投稿すると、このDMはログインしている全員が読めるようになります。
       </p>
     </>
   );
@@ -50,9 +50,10 @@ const NewPost: React.FC = () => {
   const dmUserId = params.get("dm");
   const messages = params.get("messages") ?? "";
 
-  const createPost = async (input: PostInput) => {
+  const createPost = async (input: PostInput, isSecret: boolean) => {
     const post = await apiFetch<{ id: string }>("/api/admin/posts", "POST", {
       ...input,
+      isSecret,
       ...(quoteUrl && {
         quoteId: params.get("quote"),
         quoteCommentId: params.get("comment"),

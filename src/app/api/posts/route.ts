@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postSelect, toPosts } from "@/lib/postQuery";
+import { hiddenIds } from "@/lib/secret";
 import { readSocial, toAuthor, type Social } from "@/lib/social";
 
 export const dynamic = "force-dynamic"; // 毎回 DB から最新を取得する
@@ -79,9 +80,10 @@ export const GET = async (req: Request) => {
   try {
     const social = await readSocial();
     const viewerId = await getViewerId();
+    const hidden = hiddenIds(social, viewerId); // 見せてはいけない記事
     if (params.has("trend")) {
       const exclude = (params.get("exclude") ?? "").split(",").filter(Boolean);
-      const ids = await pickTrendIds(social, count, exclude);
+      const ids = await pickTrendIds(social, count, [...exclude, ...hidden]);
       const rows = await prisma.post.findMany({
         select: postSelect,
         where: { id: { in: ids } },
@@ -93,6 +95,7 @@ export const GET = async (req: Request) => {
       select: postSelect,
       where: {
         AND: [
+          { id: { notIn: hidden } },
           ...(Number.isNaN(before.getTime())
             ? []
             : [{ createdAt: { lt: before } }]),
