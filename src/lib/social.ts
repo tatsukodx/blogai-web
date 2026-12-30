@@ -12,7 +12,7 @@ import type {
 } from "@/app/_types/User";
 import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
-import { addNotices, topUpLikes } from "@/lib/notices";
+import { addNotices, topUpLikes, type Quiet } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
 import { idsForComment, idsForPost, toReactions } from "@/lib/reactions";
 import { isSecret } from "@/lib/secret";
@@ -82,6 +82,7 @@ export type Social = {
   postInterval: number; // 自動投稿の間隔 (分)
   nextPostAt: number; // 次に自動投稿をする時刻
   lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
+  nextReplyAt: Record<string, number>; // 人のID → 次に、前のコメントへ返事が来る時刻
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
   secretPosts: string[]; // シークレット投稿の記事のID
@@ -125,6 +126,7 @@ const initialSocial = (): Social => ({
   postInterval: 5,
   nextPostAt: 0,
   lastAutoPost: null,
+  nextReplyAt: {},
   nextPastAt: 0,
   madeImages: [],
   secretPosts: [],
@@ -216,6 +218,7 @@ export const readSocial = async (): Promise<Social> => {
 // 同時に書き込んでデータが消えないよう、行に鍵をかけて1つずつ順番に変える
 export const updateSocial = async <T>(
   change: (social: Social) => T,
+  quiet?: Quiet, // この変更を知らせない人
 ): Promise<T> => {
   const { result, saved } = await prisma.$transaction(
     async (tx) => {
@@ -226,7 +229,7 @@ export const updateSocial = async <T>(
       const before = structuredClone(social);
       const result = change(social);
       topUpLikes(social);
-      addNotices(before, social);
+      addNotices(before, social, quiet);
       // JSON に変えられない値 (undefined など) を、ここで落とす
       const text = JSON.stringify(social);
       const value = JSON.parse(text) as Prisma.InputJsonValue;

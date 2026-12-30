@@ -6,6 +6,7 @@ import { activeUsers } from "@/lib/appear";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { pickDmSender, sendFirstDm } from "@/lib/dm";
+import { addLateReply, pickLateTarget } from "@/lib/lateReply";
 import { postAs } from "@/lib/postAs";
 import { GeminiError } from "@/lib/gemini";
 import { shuffle } from "@/lib/shuffle";
@@ -39,7 +40,15 @@ const pickPastPost = <T extends { id: string }>(
       if (comments.length >= maxPastComments || now - lastAt < restTime) {
         return [];
       }
-      return [{ post, order: Math.random() ** (1 + comments.length / 10) }];
+      // 人が書いた記事や、人がコメントした記事は、選ばれやすくする
+      const isAi = (id: string) => social.users.some((u) => u.id === id);
+      const hasHuman = [
+        social.authors[post.id] ?? "owner",
+        ...comments.map((c) => c.userId),
+      ].some((id) => !isAi(id));
+      const weight = hasHuman ? 3 : 1;
+      const power = (1 + comments.length / 10) / weight;
+      return [{ post, order: Math.random() ** power }];
     })
     .sort((a, b) => b.order - a.order)[0]?.post;
 
@@ -124,77 +133,84 @@ export const POST = async () => {
     });
 
     const viewerId = await getViewerId();
-    const { writer, pastPost, dmSender } = await updateSocial((social) => {
-      // 1. 記事やコメントに、3〜6件いいねする。新しい記事ほど付きやすい
-      const targets = posts.flatMap(({ id }, i) => [
-        {
-          likes: (social.likes[id] ??= []),
-          authorId: social.authors[id],
-          weight: i < recentPosts ? 10 : 1,
-        },
-        ...(i < recentPosts ? (social.comments[id] ?? []) : []).map((c) => ({
-          likes: c.likes,
-          authorId: c.userId,
-          weight: 1,
-        })),
-      ]);
-      const candidates = targets.flatMap(({ likes, authorId, weight }) =>
-        activeUsers(social)
-          .filter((u) => u.id !== authorId && !likes.includes(u.id))
-          .map((u) => ({
-            likes,
-            userId: u.id,
-            order: Math.random() ** (1 / weight), // 重みが大きいほど1に近い
+    const { writer, pastPost, dmSender, lateTarget } = await updateSocial(
+      (social) => {
+        // 1. 記事やコメントに、3〜6件いいねする。新しい記事ほど付きやすい
+        const targets = posts.flatMap(({ id }, i) => [
+          {
+            likes: (social.likes[id] ??= []),
+            authorId: social.authors[id],
+            weight: i < recentPosts ? 10 : 1,
+          },
+          ...(i < recentPosts ? (social.comments[id] ?? []) : []).map((c) => ({
+            likes: c.likes,
+            authorId: c.userId,
+            weight: 1,
           })),
-      );
-      const count = 3 + Math.floor(Math.random() * 4);
-      const chosen = candidates
-        .sort((a, b) => b.order - a.order)
-        .slice(0, count);
-      for (const { likes, userId } of chosen) {
-        if (!likes.includes(userId)) likes.push(userId);
-      }
-
-      // 2. 前の投稿から時間がたっていれば、次に書く人を決める
-      const now = Date.now();
-      const canPost =
-        social.autoPost &&
-        activeUsers(social).length > 0 &&
-        now >= social.nextPostAt;
-      let next: User | null = null;
-      if (canPost) {
-        next = pickWriter(
-          activeUsers(social),
-          posts.map(({ id }) => social.authors[id]),
+        ]);
+        const candidates = targets.flatMap(({ likes, authorId, weight }) =>
+          activeUsers(social)
+            .filter((u) => u.id !== authorId && !likes.includes(u.id))
+            .map((u) => ({
+              likes,
+              userId: u.id,
+              order: Math.random() ** (1 / weight), // 重みが大きいほど1に近い
+            })),
         );
-        // 書く前に記録して、同時に2回投稿されるのを防ぐ
-        social.nextPostAt = now + nextInterval(social);
-      }
-      // 3. 投稿しない回なら、ときどき過去の記事にコメントしに行く
-      const canVisit =
-        social.autoPost &&
-        !next &&
-        activeUsers(social).length > 0 &&
-        now >= social.nextPastAt;
-      const past = canVisit
-        ? pickPastPost(
-            // 記事の題名が画面に出るので、見せられない記事は選ばない
-            posts.filter(({ id }) => canSee(social, id, viewerId)),
-            social,
-            now,
-          )
-        : undefined;
-      if (past) social.nextPastAt = now + nextPastInterval();
+        const count = 3 + Math.floor(Math.random() * 4);
+        const chosen = candidates
+          .sort((a, b) => b.order - a.order)
+          .slice(0, count);
+        for (const { likes, userId } of chosen) {
+          if (!likes.includes(userId)) likes.push(userId);
+        }
 
-      // 4. 今サイトを開いている人に、DMで話しかける人を決める
-      return {
-        writer: next,
-        pastPost: past,
-        dmSender: pickDmSender(social, viewerId, now),
-      };
-    });
+        // 2. 前の投稿から時間がたっていれば、次に書く人を決める
+        const now = Date.now();
+        const canPost =
+          social.autoPost &&
+          activeUsers(social).length > 0 &&
+          now >= social.nextPostAt;
+        let next: User | null = null;
+        if (canPost) {
+          next = pickWriter(
+            activeUsers(social),
+            posts.map(({ id }) => social.authors[id]),
+          );
+          // 書く前に記録して、同時に2回投稿されるのを防ぐ
+          social.nextPostAt = now + nextInterval(social);
+        }
+        // 3. 投稿しない回なら、ときどき過去の記事にコメントしに行く
+        const canVisit =
+          social.autoPost &&
+          !next &&
+          activeUsers(social).length > 0 &&
+          now >= social.nextPastAt;
+        const past = canVisit
+          ? pickPastPost(
+              // 記事の題名が画面に出るので、見せられない記事は選ばない
+              posts.filter(({ id }) => canSee(social, id, viewerId)),
+              social,
+              now,
+            )
+          : undefined;
+        if (past) social.nextPastAt = now + nextPastInterval();
+
+        // 4. 今サイトを開いている人に、DMで話しかける人を決める
+        return {
+          writer: next,
+          pastPost: past,
+          dmSender: pickDmSender(social, viewerId, now),
+          // 5. その人の前のコメントに、あとから返事をする
+          lateTarget: social.autoPost
+            ? pickLateTarget(social, viewerId, now)
+            : null,
+        };
+      },
+    );
 
     if (dmSender) after(() => sendFirstDm(viewerId, dmSender));
+    if (lateTarget) after(() => addLateReply(viewerId, lateTarget));
 
     let newPost: { id: string; title: string; userName: string } | null = null;
     if (writer) {

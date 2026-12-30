@@ -749,6 +749,30 @@ export const pickResponders = (
   return friend ? [friend] : candidates.slice(0, 1);
 };
 
+// 時間がたってから返事をしに来る人を、1〜2人選ぶ。もう返事をした人は除く
+export const pickLateResponders = (
+  social: Social,
+  postId: string,
+  comment: StoredComment,
+): User[] => {
+  const comments = social.comments[postId] ?? [];
+  const doneIds = comments
+    .filter((c) => isReplyTo(c, comment.id))
+    .map((c) => c.userId);
+  const talkerIds = comments.map((c) => c.userId);
+  // 知り合いや、この記事を書いた人、もうコメントしている人が来やすい
+  const scoreOf = ({ id }: User) =>
+    Math.random() +
+    (isRelated(social, id, comment.userId) ? 0.5 : 0) +
+    (id === authorIdOf(social, postId) || talkerIds.includes(id) ? 0.3 : 0);
+  return activeUsers(social)
+    .filter((u) => !doneIds.includes(u.id))
+    .map((user) => ({ user, score: scoreOf(user) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.random() < 0.25 ? 2 : 1)
+    .map(({ user }) => user);
+};
+
 // AIが選んだステッカーを、コメントに付ける形にする
 const stickerOf = (offer: StickerOffer | null, name: unknown) => {
   const sticker = offer?.idOf(name);
@@ -815,6 +839,14 @@ export const writeReplies = async (
   const position = comments.findIndex((c) => c.id === comment.id);
   const before = comments.slice(Math.max(0, position - 12), position);
   const parent = comments.find((c) => c.id === comment.replyTo);
+  // 時間がたってから来たときは、それまでに付いた返事も見せる
+  const isLate = Date.now() - Date.parse(comment.createdAt) > 5 * 60 * 1000;
+  const since = isLate
+    ? comments
+        .slice(position + 1)
+        .filter((c) => isReplyTo(c, comment.id))
+        .slice(-6)
+    : [];
   // 言い合いで呼ばれた助っ人は、どちらが正しいかを決めてから、反論か仲裁をする
   const isHelper = (user: User) =>
     user.appear === "fight" &&
@@ -868,6 +900,11 @@ export const writeReplies = async (
       : []),
     "",
     "1人1つずつ、全員が書きます。コメントの内容にきちんと答え、質問されていれば答えてください。",
+    ...(isLate
+      ? [
+          "このコメントは、書かれてから少し時間がたっています。書く人たちは、あとから読みに来て返事をします。すでに付いている返事と同じことはくり返さず、別の見方、自分の体験、気になったことなど、新しい話を1つ入れてください。遅れて来たことを、毎回言い訳する必要はありません。",
+        ]
+      : []),
     "コメントの中で「@名前」と呼ばれている人は、呼ばれて来た本人として、呼ばれた用件に答えます。言い合いの最中に呼ばれたのなら、これまでのやりとりを読んで、だれのどの主張に何を言うかを決め、その人らしく加わってください。",
     ...(hasHelper
       ? [
@@ -907,6 +944,15 @@ export const writeReplies = async (
       "",
       `返事をするコメント（${writer}が書いたもの${toWhom(social, comments, comment)}）:`,
       commentText(comment, social),
+      ...(since.length > 0
+        ? [
+            "",
+            "このコメントに、すでに付いている返事:",
+            ...since.map(
+              (c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`,
+            ),
+          ]
+        : []),
     ].join("\n"),
     {
       type: "ARRAY",
@@ -1588,7 +1634,21 @@ export const writeComments = async (
   isPast: boolean, // 過去の記事に、あとから来たなら true
 ): Promise<{ added: StoredComment[]; reactions: Record<string, string> }> => {
   const authorId = authorIdOf(social, post.id);
-  const existing = (social.comments[post.id] ?? []).slice(-12);
+  const all = social.comments[post.id] ?? [];
+  const isHuman = (c: StoredComment) =>
+    !social.users.some((u) => u.id === c.userId);
+  // 過去の記事を読みに来た人のうち1人には、人が書いたコメントに返事をしてもらう
+  const humanComment = isPast
+    ? shuffle(
+        all.filter(
+          (c, i) =>
+            isHuman(c) && all.findLastIndex((o) => o.userId === c.userId) === i,
+        ),
+      )[0]
+    : undefined;
+  const existing = all.filter(
+    (c, i) => i >= all.length - 12 || c === humanComment,
+  );
   const relations = peopleLines(social, [
     authorId,
     ...users.map((u) => u.id),
@@ -1656,6 +1716,11 @@ export const writeComments = async (
     ...(isPast
       ? [
           `この記事は${agoText(post.createdAt)}に書かれたものです。書く人たちは、今ごろ見つけたり、読み返したりして、あとからコメントしに来ました。すでにあるコメントと同じ感想はくり返さず、その後どうなったかを聞く、前の会話に返事をする、今だから思うことを言うなど、新しい話をしてください。来たきっかけに触れるのは1人までにし、ほかの人はふつうに話し始めます。`,
+        ]
+      : []),
+    ...(humanComment
+      ? [
+          `書く人のうち1人は、必ず${commenterName(social, humanComment)}のコメント「${commentText(humanComment, social)}」への返信を書き、replyTo に「${commenterName(social, humanComment)}」と入れてください。`,
         ]
       : []),
     ...(users.some((u) => u.id === authorId)

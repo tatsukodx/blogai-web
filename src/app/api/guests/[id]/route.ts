@@ -66,6 +66,7 @@ export const DELETE = async (_req: Request, { params }: Context) => {
       }
       delete social.chats[id];
       delete social.nextDmAt[id];
+      delete social.nextReplyAt[id];
       social.dmOff = social.dmOff.filter((v) => v !== id);
       for (const user of social.users) {
         user.relations = user.relations.filter((r) => r.userId !== id);

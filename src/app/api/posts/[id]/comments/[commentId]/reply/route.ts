@@ -6,6 +6,9 @@ import { aiErrorResponse } from "@/lib/apiError";
 
 type Context = { params: Promise<{ id: string; commentId: string }> };
 
+// コメントしてから、この時間が過ぎたら、もう画面を見ていないかもしれないので知らせる
+const quietTime = 3 * 60 * 1000;
+
 // [POST] 自分のコメントに、AIユーザーから返事をもらう
 export const POST = async (_req: Request, { params }: Context) => {
   const { id, commentId } = await params;
@@ -14,15 +17,17 @@ export const POST = async (_req: Request, { params }: Context) => {
   const viewerId = await getViewerId();
   try {
     const since = new Date().toISOString();
-    const social = await addReplies(id, commentId, viewerId);
+    // 画面で待っている間に届く返事は、通知しない
+    const quiet = { viewerId, until: Date.now() + quietTime };
+    const social = await addReplies(id, commentId, viewerId, quiet);
     // すでに返事があったとき (二重に頼まれたとき) は、続きも増やさない
     const isNew = social.comments[id]?.some(
       (c) => c.replyTo === commentId && c.createdAt >= since,
     );
     if (isNew) {
       after(async () => {
-        await continueChat(id, commentId);
-        await continueTalk(id, since); // 険悪なら、言い合いになる
+        await continueChat(id, commentId, quiet);
+        await continueTalk(id, since, quiet); // 険悪なら、言い合いになる
       });
     }
     return NextResponse.json(toComments(social, id, viewerId));

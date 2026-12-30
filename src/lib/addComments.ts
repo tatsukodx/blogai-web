@@ -17,6 +17,7 @@ import { toPostDm } from "@/lib/dmQuote";
 import { comesWhenCalled } from "@/lib/appear";
 import { GeminiError } from "@/lib/gemini";
 import { noteImages } from "@/lib/imageNotes";
+import type { Quiet } from "@/lib/notices";
 import { prisma } from "@/lib/prisma";
 import { findMentions } from "@/lib/mentions";
 import { findComment, quoteOf, talkLines } from "@/lib/quotes";
@@ -37,7 +38,7 @@ const globalForComments = globalThis as unknown as {
 };
 const writing = (globalForComments.writingComments ??= new Map());
 
-const findPost = async (postId: string) => {
+export const findPost = async (postId: string) => {
   const select = {
     id: true,
     title: true,
@@ -193,7 +194,11 @@ export const addFirstComments = async (postId: string): Promise<void> => {
 
 // 険悪なコメントがあれば、言い合いを続けてもらう。なければ何もしない (AIも呼ばない)
 // since を渡すと、それより前のコメントがきっかけの言い合いは続けない
-const continueFight = async (postId: string, since = ""): Promise<void> => {
+const continueFight = async (
+  postId: string,
+  since = "",
+  quiet?: Quiet,
+): Promise<void> => {
   try {
     const social = await readSocial();
     const fight = findFight(social, postId);
@@ -206,14 +211,18 @@ const continueFight = async (postId: string, since = ""): Promise<void> => {
         list.some((c) => c.id === fight.start.id) &&
         !list.some((c) => c.replyTo === fight.start.id);
       if (isOpen) latest.comments[postId] = [...list, ...added];
-    });
+    }, quiet);
   } catch (e) {
     console.warn("言い合いの続き:", e instanceof Error ? e.message : e);
   }
 };
 
 // @で呼ばれた住人に来てもらう。1回に応えるのは2つのコメントまで
-const answerCalls = async (postId: string, since: string): Promise<void> => {
+const answerCalls = async (
+  postId: string,
+  since: string,
+  quiet?: Quiet,
+): Promise<void> => {
   const calls = findCalls(await readSocial(), postId, since).slice(0, 2);
   for (const { comment, users } of calls) {
     try {
@@ -229,7 +238,7 @@ const answerCalls = async (postId: string, since: string): Promise<void> => {
         const isNew = (c: { userId: string; replyTo?: string }) =>
           !list.some((o) => o.userId === c.userId && o.replyTo === c.replyTo);
         latest.comments[postId] = [...list, ...added.filter(isNew)];
-      });
+      }, quiet);
     } catch (e) {
       console.warn("呼ばれた人の返事:", e instanceof Error ? e.message : e);
     }
@@ -240,6 +249,7 @@ const answerCalls = async (postId: string, since: string): Promise<void> => {
 export const continueChat = async (
   postId: string,
   commentId: string,
+  quiet?: Quiet,
 ): Promise<void> => {
   try {
     const social = await readSocial();
@@ -258,7 +268,7 @@ export const continueChat = async (
       if (list.some((c) => c.id === commentId)) {
         latest.comments[postId] = [...list, ...added];
       }
-    });
+    }, quiet);
   } catch (e) {
     console.warn("会話の続き:", e instanceof Error ? e.message : e);
   }
@@ -269,16 +279,17 @@ export const continueChat = async (
 export const continueTalk = async (
   postId: string,
   since: string,
+  quiet?: Quiet,
 ): Promise<void> => {
   try {
-    await answerCalls(postId, since);
+    await answerCalls(postId, since, quiet);
     const fightAt = new Date().toISOString();
-    await continueFight(postId);
+    await continueFight(postId, "", quiet);
     const isHelperCalled =
       findCalls(await readSocial(), postId, fightAt).length > 0;
     if (!isHelperCalled) return;
-    await answerCalls(postId, fightAt);
-    await continueFight(postId, fightAt); // 助っ人が仲裁したら、ここで終わる
+    await answerCalls(postId, fightAt, quiet);
+    await continueFight(postId, fightAt, quiet); // 助っ人が仲裁したら、ここで終わる
   } catch (e) {
     console.warn("会話の続き:", e instanceof Error ? e.message : e);
   }
@@ -328,6 +339,7 @@ export const addReplies = async (
   postId: string,
   commentId: string,
   viewerId: string,
+  quiet?: Quiet,
 ): Promise<Social> => {
   const post = await findPost(postId);
   const findMine = (from: Social) =>
@@ -362,5 +374,5 @@ export const addReplies = async (
       latest.comments[postId] = [...list, ...added];
     }
     return latest;
-  });
+  }, quiet);
 };

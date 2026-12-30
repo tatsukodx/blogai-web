@@ -59,8 +59,20 @@ const humansOf = (social: Social) => [
   ...Object.entries(social.guests).map(([id, { name }]) => ({ id, name })),
 ];
 
+// 今その画面を見ている人。until (時刻) までは、この人には知らせない
+export type Quiet = { viewerId: string; until: number };
+
 // 変える前と後を比べて、増えたコメントといいねを知らせる
-export const addNotices = (before: Social, after: Social) => {
+export const addNotices = (before: Social, after: Social, quiet?: Quiet) => {
+  const quietId = quiet && Date.now() < quiet.until ? quiet.viewerId : null;
+  const notify = (
+    receiverId: string,
+    notice: Parameters<typeof add>[2],
+    actorId: string,
+  ) => {
+    if (toViewerId(receiverId) !== quietId)
+      add(after, receiverId, notice, actorId);
+  };
   for (const [postId, comments] of Object.entries(after.comments)) {
     const old = new Map(
       (before.comments[postId] ?? []).map((c) => [c.id, c.likes]),
@@ -90,12 +102,12 @@ export const addNotices = (before: Social, after: Social) => {
           ...mentioned.map((m) => [m.id, "mention"] as const),
         ]);
         for (const [receiverId, kind] of receivers) {
-          add(after, receiverId, { kind, ...target }, comment.userId);
+          notify(receiverId, { kind, ...target }, comment.userId);
         }
       }
       for (const id of comment.likes) {
         if (oldLikes?.includes(id)) continue;
-        add(after, comment.userId, { kind: "like", ...target }, toUserId(id));
+        notify(comment.userId, { kind: "like", ...target }, toUserId(id));
       }
     }
   }
@@ -103,7 +115,7 @@ export const addNotices = (before: Social, after: Social) => {
     const authorId = after.authors[postId] ?? "owner";
     for (const id of likes) {
       if (before.likes[postId]?.includes(id)) continue;
-      add(after, authorId, { kind: "like", postId }, toUserId(id));
+      notify(authorId, { kind: "like", postId }, toUserId(id));
     }
   }
 };
