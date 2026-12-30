@@ -199,7 +199,7 @@ export const receiveDm = async (
       }
     });
   }
-  const sign = isFirst ? { isFirst } : {};
+  const sign = { ...(isFirst && { isFirst }), ...reply.mark };
   return addMessages(viewerId, userId, [
     ...reply.texts.map((text, i) =>
       newMessage({

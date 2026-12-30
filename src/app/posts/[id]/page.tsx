@@ -35,7 +35,11 @@ const Page: React.FC = () => {
         <BackToQuote />
       </Suspense>
       <article className="space-y-3">
-        <AuthorLine author={post.author} createdAt={post.createdAt} />
+        <AuthorLine
+          author={post.author}
+          createdAt={post.createdAt}
+          byGemma={post.byGemma}
+        />
         <h1 className="text-2xl font-bold break-words">{post.title}</h1>
         {post.coverImageURL && (
           <CoverImage

@@ -101,6 +101,7 @@ export type Comment = {
   mentions: Mention[];
   createdAt: string;
   author: Author;
+  byGemma?: boolean; // 予備の Gemma が書いたものなら true
   reactions: ReactionView[];
   canDelete: boolean; // 見ている人が消せるか
   replyTo: { id: string; name: string } | null; // どのコメントへの返信か
@@ -119,6 +120,7 @@ export type Message = {
   sticker?: string; // 貼ったステッカーのID
   note?: string; // 画像の内容のメモ (AIがあとで思い出すため)
   quote?: QuoteRef; // 引用した記事やコメント
+  byGemma?: boolean; // 予備の Gemma が書いたものなら true
   isFirst?: boolean; // 向こうから話しかけてきたものなら true
   reactions?: { mine?: string; theirs?: string }; // 自分と相手が付けたステッカーのID
   createdAt: string;

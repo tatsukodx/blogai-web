@@ -4,14 +4,28 @@ import type { Author } from "@/app/_types/User";
 import { timeAgo } from "@/app/_utils/timeAgo";
 import { profileHref } from "@/lib/mentions";
 
-type Props = { author: Author; createdAt: string };
+type Props = {
+  author: Author;
+  createdAt: string;
+  byGemma?: boolean; // 予備の Gemma が書いたものか
+};
 
 export const AiBadge: React.FC = () => (
   <span className="rounded bg-line px-1.5 text-xs text-mute">AI</span>
 );
 
+// Gemini の代わりに、予備の Gemma が書いたことを示す印
+export const GemmaBadge: React.FC = () => (
+  <span
+    title="Geminiが使えなかったので、予備のGemmaが書きました"
+    className="shrink-0 rounded border border-line px-1.5 text-xs text-mute"
+  >
+    Gemma
+  </span>
+);
+
 // 「アイコン・名前・投稿した時間」の行
-const AuthorLine: React.FC<Props> = ({ author, createdAt }) => {
+const AuthorLine: React.FC<Props> = ({ author, createdAt, byGemma }) => {
   const href = profileHref(author.id);
   const name = (
     <span className="flex min-w-0 items-center gap-2.5">
@@ -29,6 +43,7 @@ const AuthorLine: React.FC<Props> = ({ author, createdAt }) => {
         name
       )}
       {author.isAi && <AiBadge />}
+      {byGemma && <GemmaBadge />}
       {author.id.startsWith("guest") && (
         <span className="rounded bg-line px-1.5 text-xs text-mute">友達</span>
       )}

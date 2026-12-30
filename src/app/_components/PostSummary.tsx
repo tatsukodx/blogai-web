@@ -36,7 +36,11 @@ const PostSummary: React.FC<Props> = (props) => {
       className="animate-rise rounded-2xl border border-line bg-panel px-4 pt-4 pb-2 transition hover:-translate-y-0.5 hover:border-mute"
       style={{ animationDelay: `${Math.min(order, 6) * 70}ms` }}
     >
-      <AuthorLine author={post.author} createdAt={post.createdAt} />
+      <AuthorLine
+        author={post.author}
+        createdAt={post.createdAt}
+        byGemma={post.byGemma}
+      />
       <Link href={`/posts/${post.id}`} className="group mt-3 block">
         <h2 className="text-lg font-bold break-words group-hover:underline">
           {post.title}

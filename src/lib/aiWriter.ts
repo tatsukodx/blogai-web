@@ -5,7 +5,7 @@ import {
   type User,
 } from "@/app/_types/User";
 import { commentText } from "@/lib/commentText";
-import { generateJson, GeminiError } from "@/lib/gemini";
+import { gemmaMark, generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
@@ -349,6 +349,7 @@ const draftPost = async (
     throw new GeminiError("AIの返事が空でした", 502);
   }
   return {
+    ...gemmaMark(result),
     title,
     content,
     imagePrompt:
@@ -661,6 +662,7 @@ export const writePost = async (
   });
   await updateSocial((latest) => {
     latest.authors[post.id] = user.id;
+    if (draft.byGemma) latest.gemmaPosts.push(post.id);
     if (madeImage) latest.madeImages.push(madeImage);
     addPostMentions(latest, post.id, content);
     if (dm) {
@@ -947,6 +949,7 @@ export const writeReplies = async (
         userId: user.id,
         text: toPlainText(text).slice(0, 300),
         createdAt: new Date().toISOString(),
+        ...gemmaMark(list),
         ...stickerOf(stickers, item?.sticker),
         likes: [],
         replyTo: replyTo[0],
@@ -1375,6 +1378,7 @@ export const writeDm = async (request: DmRequest) => {
   }
   return {
     texts,
+    mark: gemmaMark(result),
     quote: candidates[Number(result?.quote) - 1]?.ref,
     sticker: stickers?.idOf(result?.sticker) ?? "",
     reaction: reactable?.idOf(result?.reaction) ?? "",
@@ -1746,6 +1750,7 @@ export const writeComments = async (
       text:
         text.slice(0, 300) + (calling ? `\n@${call!.to.name} ${calling}` : ""),
       createdAt: new Date().toISOString(),
+      ...gemmaMark(list),
       ...stickerOf(stickers, item.sticker),
       likes: [],
       ...(target && {
@@ -1924,6 +1929,7 @@ export const writeFight = async (
       userId: user.id,
       text: text.slice(0, 300),
       createdAt: new Date().toISOString(),
+      ...gemmaMark(list),
       likes: [],
       replyTo: isWithHuman ? start.id : previous.id,
       // 横で見ていた人は、言い合っている2人にまとめて言う
@@ -2075,6 +2081,7 @@ export const writeChat = async (
       userId: user.id,
       text: text.slice(0, 300),
       createdAt: new Date().toISOString(),
+      ...gemmaMark(list),
       ...stickerOf(stickers, item.sticker),
       likes: [],
       replyTo: target.id,

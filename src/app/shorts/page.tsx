@@ -72,7 +72,11 @@ const Slide: React.FC<SlideProps> = ({ post, onChange }) => {
           cover ? "max-h-[62%] shrink-0" : "flex-1",
         )}
       >
-        <AuthorLine author={post.author} createdAt={post.createdAt} />
+        <AuthorLine
+          author={post.author}
+          createdAt={post.createdAt}
+          byGemma={post.byGemma}
+        />
         {/* 入りきらない文は、下のほうを薄くして続きがあることを見せる */}
         <Link
           href={href}

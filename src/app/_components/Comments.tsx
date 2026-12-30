@@ -262,7 +262,11 @@ const Comments: React.FC<Props> = ({ postId, isMine }) => {
               targetId === comment.id && "ring-2 ring-accent",
             )}
           >
-            <AuthorLine author={comment.author} createdAt={comment.createdAt} />
+            <AuthorLine
+              author={comment.author}
+              createdAt={comment.createdAt}
+              byGemma={comment.byGemma}
+            />
             <div className="ml-12.5">
               {comment.replyTo && (
                 <p className="text-sm text-mute">

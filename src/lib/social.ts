@@ -35,6 +35,7 @@ export type StoredComment = {
   replyTo?: string; // 返信先のコメントのID
   alsoTo?: string[]; // 何人かにまとめて返信したときの、2人目からのコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
+  byGemma?: boolean; // 予備の Gemma が書いたものなら true
   isFight?: boolean; // 言い合いの続きとして書かれたコメントなら true
 };
 
@@ -81,6 +82,7 @@ export type Social = {
   lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
+  gemmaPosts: string[]; // 予備の Gemma が書いた記事のID
 };
 
 // 画像の説明の書き方を変えたら、この数を増やす
@@ -121,6 +123,7 @@ const initialSocial = (): Social => ({
   lastAutoPost: null,
   nextPastAt: 0,
   madeImages: [],
+  gemmaPosts: [],
 });
 
 // 保存してある JSON に、あとから増やした項目を補う
@@ -323,6 +326,7 @@ export const toComments = (
       ...(c.quote && { quotedId: c.quote.postId }),
       mentions: findMentions(c.text, mentionable(social)),
       createdAt: c.createdAt,
+      ...(c.byGemma && { byGemma: true }),
       author: toAuthor(social, c.userId, c.guestName),
       reactions: toReactions(
         social,
@@ -349,6 +353,7 @@ type BasePost = Omit<
   | "reactions"
   | "commentCount"
   | "isCoverMade"
+  | "byGemma"
 >;
 
 // DB の記事に、書いた人・リアクション・コメント数を付け足す
@@ -371,6 +376,7 @@ export const withSocial = (
       viewerId,
       idsForPost(social, choices),
     ),
+    byGemma: social.gemmaPosts.includes(post.id),
     isCoverMade: social.madeImages.includes(post.coverImageURL),
     commentCount: social.comments[post.id]?.length ?? 0,
   };
@@ -386,6 +392,7 @@ export const removePostData = (postId: string) =>
     delete social.quotedComments[postId];
     delete social.postDms[postId];
     delete social.postDmPartners[postId];
+    social.gemmaPosts = social.gemmaPosts.filter((id) => id !== postId);
     // 消した記事の中身が、引用したコメントに残らないようにする
     for (const comment of Object.values(social.comments).flat()) {
       if (comment.quote?.postId === postId) comment.quote.text = "消された記事";

@@ -68,6 +68,16 @@ const callModel = async (
   }
 };
 
+// 予備の Gemma が書いた返事の記録。使い終わった返事は、自動で忘れる
+const gemmaReplies = new WeakSet<object>();
+
+// generateJson の返事が、予備の Gemma の書いたものなら { byGemma: true }
+// 記事やコメントにそのまま付けて、画面で見分けられるようにする
+export const gemmaMark = (reply: unknown): { byGemma?: true } =>
+  typeof reply === "object" && reply !== null && gemmaReplies.has(reply)
+    ? { byGemma: true }
+    : {};
+
 // 返事の文章から JSON を取り出す
 const readJson = (data: GeminiResponse): unknown => {
   const text = (data.candidates?.[0]?.content?.parts ?? [])
@@ -172,8 +182,14 @@ export const generateJson = async (
       ? await askSpare(model)
       : await callModel(model, apiKey, body, timeout);
     if (response.ok) {
-      if (isSpare) console.info(`予備の ${model} が返事をしました`);
-      return readJson((await response.json()) as GeminiResponse);
+      const reply = readJson((await response.json()) as GeminiResponse);
+      if (isSpare) {
+        console.info(`予備の ${model} が返事をしました`);
+        if (typeof reply === "object" && reply !== null) {
+          gemmaReplies.add(reply);
+        }
+      }
+      return reply;
     }
     status = response.status;
     detail = await response.text();

@@ -40,6 +40,7 @@ export type Post = {
   coverImageURL: string;
   isCoverMade: boolean; // カバー画像がAIの作ったものか
   author: Author;
+  byGemma: boolean; // 予備の Gemma が書いた記事か
   canEdit: boolean; // 見ている人が、直したり消したりできるか
   mentions: Mention[]; // 本文の中で「@名前」と呼ばれた人
   reactions: ReactionView[];

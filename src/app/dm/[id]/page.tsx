@@ -12,6 +12,7 @@ import {
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
+import { GemmaBadge } from "@/app/_components/AuthorLine";
 import Avatar from "@/app/_components/Avatar";
 import ImageButton from "@/app/_components/ImageButton";
 import MentionText from "@/app/_components/MentionText";
@@ -321,6 +322,7 @@ const Chat: React.FC = () => {
               >
                 {dayjs(message.createdAt).format("HH:mm")}
               </time>
+              {message.byGemma && <GemmaBadge />}
               {/* 送っている途中のものには、まだ付けられない */}
               {message.reactions && (
                 <div
