@@ -8,6 +8,7 @@ import { commentText } from "@/lib/commentText";
 import { gemmaMark, generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
+import { countTimely, nowText, pickTimely } from "@/lib/calendar";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { linksFromContent } from "@/lib/postCategories";
 import { isSticker, replaceImages } from "@/lib/postImages";
@@ -494,6 +495,7 @@ export const writePost = async (
   const isReaction = !!quoted || !!dm; // 何かを引用した記事か
   const hasImage =
     !isReaction && Math.random() < imageRate && (await canMakeImage());
+  const timely = isReaction ? null : pickTimely(social.timely);
   const isDiary = !isReaction && genres.includes(diary);
   const called = isReaction ? null : pickCalled(user, social);
 
@@ -553,12 +555,17 @@ export const writePost = async (
         : [
             "今回の書き方は、次のどちらか片方を選んでください。",
             ...genres.map((g) => `- ${g.tag}: ${g.hint}`),
-            ...(isDiary
+            ...(isDiary || timely
               ? []
               : [
                   "今日あったことの日記や、朝・お茶・天気のしみじみした話にはしないでください。",
                 ]),
-            ...themeLines(),
+            ...(timely
+              ? [
+                  ...timely.lines,
+                  "「みんなの最近の記事」に同じ日や同じ時間帯の話があれば、別のものや別の見方を選びます。",
+                ]
+              : themeLines()),
           ];
   };
   const makeInstruction = (overlap: string | null) =>
@@ -587,6 +594,7 @@ export const writePost = async (
         : [
             "「みんなの最近の記事」に出てくる話題は、もう書かれたものです。切り口を変えただけの同じ話や、似たタイトルにはしないでください。",
           ]),
+      `今の日時は、${nowText()}です。${timely ? "" : "無理に触れなくてかまいませんが、"}今の季節や時間帯と食い違うことは書かないでください。「今日は〇〇の日」と書いてよいのは、この指示に書かれているときだけです。`,
       "書き出しは、あいさつや天気の話ではなく、本題から始めてください。",
       ...(hasImage
         ? [
@@ -631,7 +639,8 @@ export const writePost = async (
     .filter((p) => p.id !== quoted?.id)
     .map((p) => ({ title: p.title, content: toPlainText(p.content) }));
   const findSame = (made: { title: string; content: string; topic: string }) =>
-    isReaction
+    // 日時にちなんだ話も、同じ日に何人かが触れるのは自然なので、題材は比べない
+    isReaction || timely
       ? findOverlap({ ...made, topic: "" }, past, [])
       : findOverlap(made, past, social.recentTopics);
   let draft = await draftPost(makeInstruction(null), input, hasImage);
@@ -703,6 +712,10 @@ export const writePost = async (
       ...genres.filter((g) => g !== diary).map((g) => g.tag),
       ...latest.recentGenres,
     ].slice(0, 8);
+    if (timely) {
+      latest.timely = countTimely(latest.timely, timely);
+      return;
+    }
     if (topic) {
       latest.recentTopics = [topic, ...latest.recentTopics].slice(0, maxTopics);
       // 使った題材は、二度と配らない
@@ -888,6 +901,7 @@ export const writeReplies = async (
         `- ${labels[i]}${u.id === authorId ? "（この記事を書いた本人）" : ""}: ${u.style}`,
     ),
     "",
+    `今の日時: ${nowText()}`,
     `この記事を書いた人: ${nameOf(social, authorId)}`,
     ...quotedRule(post),
     ...(writerBio ? [`${writer}の自己紹介: ${toPlainText(writerBio)}`] : []),
@@ -1299,14 +1313,6 @@ export const writeDm = async (request: DmRequest) => {
   );
   const roster = rosterLines(user, social, mentioned.known);
   const relations = linesAbout(social, user);
-  const now = new Date().toLocaleString("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-    hour: "numeric",
-    minute: "numeric",
-  });
 
   const stickers = offerStickers(social, dmStickerRate, "貼るときだけ");
   const reactable = isFirst ? null : stickerChoices(social);
@@ -1329,7 +1335,7 @@ export const writeDm = async (request: DmRequest) => {
     ...(roster.length > 0
       ? ["ほかの住人（名前だけ知っている人もいる）:", ...roster]
       : []),
-    `今の日時: ${now}`,
+    `今の日時: ${nowText()}`,
     "",
     ...(isFirst
       ? [
@@ -1701,6 +1707,7 @@ export const writeComments = async (
         `- ${labels[i]}${u.id === authorId ? "（この記事を書いた本人）" : ""}: ${u.style}`,
     ),
     "",
+    `今の日時: ${nowText()}`,
     `この記事を書いた人: ${nameOf(social, authorId)}`,
     ...quotedRule(post),
     ...(relations.length > 0

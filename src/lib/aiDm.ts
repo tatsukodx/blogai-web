@@ -7,6 +7,7 @@ import {
   type WrittenDm,
 } from "@/lib/aiWriter";
 import { activeUsers } from "@/lib/appear";
+import { nowText } from "@/lib/calendar";
 import { generateJson } from "@/lib/gemini";
 import { prisma } from "@/lib/prisma";
 import { shuffle } from "@/lib/shuffle";
@@ -102,6 +103,7 @@ export const writeAiDm = async (
         : ["2人は、このブログで顔を合わせるくらいの知り合いです。"]),
       "",
       `今回の流れ: ${shuffle(situations)[0]}`,
+      `今の日時は、${nowText()}です。無理に触れなくてかまいませんが、季節や時間帯と食い違うことは書かないでください。`,
       `吹き出しは全部で6〜10個。1個は50文字以内で、チャットらしく短く。同じ人が続けて送ってもかまいません。`,
       "人前で書く記事やコメントより、少しくだけた素の顔を見せてください。口調・呼び方・距離感は、性格と2人の関係に合わせます。",
       "具体的な出来事を1つ決め、読んだ人がくすっとしたり、2人の仲が分かったりする所を作ってください。あいさつだけで終わらせません。",

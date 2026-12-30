@@ -10,6 +10,7 @@ import type {
   Profile,
   User,
 } from "@/app/_types/User";
+import type { TimelyCount } from "@/lib/calendar";
 import { defaultUsers } from "@/lib/defaultUsers";
 import { findMentions } from "@/lib/mentions";
 import { addNotices, topUpLikes, type Quiet } from "@/lib/notices";
@@ -85,6 +86,7 @@ export type Social = {
   nextReplyAt: Record<string, number>; // 人のID → 次に、前のコメントへ返事が来る時刻
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
+  timely: TimelyCount | null; // 今日、日時にちなんだ記事を何本書いたか
   secretPosts: string[]; // シークレット投稿の記事のID
   gemmaPosts: string[]; // 予備の Gemma が書いた記事のID
 };
@@ -129,6 +131,7 @@ const initialSocial = (): Social => ({
   nextReplyAt: {},
   nextPastAt: 0,
   madeImages: [],
+  timely: null,
   secretPosts: [],
   gemmaPosts: [],
 });
