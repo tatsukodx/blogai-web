@@ -23,7 +23,7 @@ import { remembered } from "@/app/_utils/useApi";
 import { findImages } from "@/lib/postImages";
 
 const pageSize = 6;
-const maxExclude = 60; // これだけ前に見た記事は、また出てきてもよい
+const maxExclude = 150; // これだけ前に見た記事は、また出てきてもよい
 
 // 記事を見に行って戻ったとき、続きから見られるように覚えておく
 type Memory = { posts: Post[]; index: number };
@@ -112,7 +112,7 @@ const Slide: React.FC<SlideProps> = ({ post, onChange }) => {
   );
 };
 
-// ランダムな記事を、上下のスワイプで1つずつ見る画面
+// トレンド。盛り上がっている記事を、上下のスワイプで1つずつ見る画面
 const Page: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>(() => recall()?.posts ?? []);
   const [index, setIndex] = useState(() => recall()?.index ?? 0);
@@ -133,12 +133,12 @@ const Page: React.FC = () => {
     const load = async () => {
       const get = (ids: string[]) =>
         apiFetch<Post[]>(
-          `/api/posts?random=1&limit=${pageSize}&exclude=${ids.join(",")}`,
+          `/api/posts?trend=1&limit=${pageSize}&exclude=${ids.join(",")}`,
         );
       try {
         const seen = posts.map((p) => p.id);
         let more = await get(seen.slice(-maxExclude));
-        // 全部見終わったら、最後の1つだけを除いて、もう一度混ぜる
+        // 全部見終わったら、最後の1つだけを除いて、もう一度最初から見せる
         if (more.length === 0) more = await get(seen.slice(-1));
         setPosts((prev) => [...prev, ...more]);
         setIsEmpty(more.length === 0);
@@ -166,7 +166,7 @@ const Page: React.FC = () => {
 
   return (
     <main className="-mb-36 flex h-[calc(100dvh-8.75rem)] flex-col">
-      <h1 className="sr-only">ショート</h1>
+      <h1 className="sr-only">トレンド</h1>
       <div className="mb-3 flex shrink-0 items-center justify-between">
         <ViewSwitch current="shorts" />
         <div className="flex gap-1">
@@ -194,7 +194,7 @@ const Page: React.FC = () => {
       )}
       <ul
         ref={listRef}
-        aria-label="ランダムな記事"
+        aria-label="トレンドの記事"
         tabIndex={0}
         onScroll={(e) => {
           const { scrollTop, clientHeight } = e.currentTarget;
@@ -203,7 +203,7 @@ const Page: React.FC = () => {
         className="min-h-0 flex-1 snap-y snap-mandatory [scrollbar-width:none] overflow-y-auto overscroll-contain rounded-3xl"
       >
         {posts.map((post, i) => (
-          // 見終わって混ぜ直すと、同じ記事がまた出てくることがある
+          // 見終わって最初に戻ると、同じ記事がまた出てくることがある
           <li key={`${i}-${post.id}`} className="h-full snap-start snap-always">
             {/* 離れた所は中身を作らず、軽くする */}
             {Math.abs(i - index) <= 2 && (

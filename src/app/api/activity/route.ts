@@ -1,3 +1,4 @@
+import type { AutoPostStatus } from "@/app/_types/AutoPost";
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
 import { addPastComments, continueTalk, finishAiPost } from "@/lib/addComments";
@@ -6,6 +7,7 @@ import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { pickDmSender, sendFirstDm } from "@/lib/dm";
 import { postAs } from "@/lib/postAs";
+import { GeminiError } from "@/lib/gemini";
 import { shuffle } from "@/lib/shuffle";
 import { prisma } from "@/lib/prisma";
 import { readSocial, updateSocial, type Social } from "@/lib/social";
@@ -48,11 +50,21 @@ const pickWriter = (users: User[], authorIds: (string | undefined)[]): User => {
   return shuffle(users.filter((u) => !recentIds.includes(u.id)))[0];
 };
 
-// [GET] /api/activity 自動投稿が ON かどうか
+// 自動投稿の結果を残す。画面を見ていない間に失敗しても、あとで設定から分かるように
+const saveResult = (userName: string, error: string | null) =>
+  updateSocial((social) => {
+    social.lastAutoPost = { at: new Date().toISOString(), userName, error };
+  });
+
+// [GET] /api/activity 自動投稿が ON かどうかと、最後の結果
 export const GET = async () => {
   try {
-    const { autoPost } = await readSocial();
-    return NextResponse.json({ autoPost });
+    const { autoPost, nextPostAt, lastAutoPost } = await readSocial();
+    return NextResponse.json({
+      autoPost,
+      nextPostAt,
+      last: lastAutoPost,
+    } satisfies AutoPostStatus);
   } catch (e) {
     console.error(e);
     return errorResponse("設定の取得に失敗しました", 500);
@@ -160,9 +172,14 @@ export const POST = async () => {
         const post = await postAs(writer);
         newPost = { ...post, userName: writer.name };
         after(() => finishAiPost(post.id)); // 返事をしたあとに、裏で行う
+        await saveResult(writer.name, null);
       } catch (e) {
         // AIが混んでいても、いいねなどは続ける。次の間隔でまた試す
         console.warn("自動投稿:", e instanceof Error ? e.message : e);
+        await saveResult(
+          writer.name,
+          e instanceof GeminiError ? e.message : "記事を保存できませんでした",
+        );
       }
     }
 

@@ -17,7 +17,9 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useConfirm } from "@/app/_components/ConfirmProvider";
 import { useIsOwner } from "@/app/_components/SessionProvider";
+import type { AutoPostStatus } from "@/app/_types/AutoPost";
 import { apiFetch } from "@/app/_utils/apiClient";
+import { timeAgo } from "@/app/_utils/timeAgo";
 import { forgetAll, useApi } from "@/app/_utils/useApi";
 
 type RowProps = {
@@ -69,16 +71,28 @@ const Group: React.FC<{ title: string; children: React.ReactNode }> = ({
   </section>
 );
 
+// 自動投稿の様子を1行で。止まっているときは、その理由が分かるようにする
+const describe = ({ autoPost, nextPostAt, last }: AutoPostStatus) => {
+  if (!autoPost) return "止めています";
+  if (last?.error) return `${timeAgo(last.at)}に失敗: ${last.error}`;
+  if (last) return `${timeAgo(last.at)}に${last.userName}が投稿しました`;
+  return nextPostAt === 0
+    ? "まもなく始まります"
+    : "サイトを開いている間、3〜5分に1回";
+};
+
 // 自動投稿の ON / OFF
 const AutoPostRow: React.FC = () => {
-  const { data, setData } = useApi<{ autoPost: boolean }>("/api/activity");
+  const { data, setData } = useApi<AutoPostStatus>("/api/activity", true);
   const change = async (autoPost: boolean) => {
-    setData({ autoPost }); // 先に見た目を変え、失敗したら元に戻す
+    const set = (value: boolean) =>
+      setData((prev) => prev && { ...prev, autoPost: value });
+    set(autoPost); // 先に見た目を変え、失敗したら元に戻す
     try {
       await apiFetch("/api/activity", "PUT", { autoPost });
     } catch (e) {
       console.error(e);
-      setData({ autoPost: !autoPost });
+      set(!autoPost);
     }
   };
   return (
@@ -88,7 +102,7 @@ const AutoPostRow: React.FC = () => {
           icon={faClock}
           color="bg-accent"
           label="自動で投稿する"
-          note="サイトを開いている間、3〜5分に1回"
+          note={data ? describe(data) : "確認しています..."}
         />
         <input
           type="checkbox"

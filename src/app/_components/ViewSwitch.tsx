@@ -2,8 +2,8 @@ import Link from "next/link";
 import { cn } from "cn";
 
 const views = [
-  { key: "list", href: "/", label: "一覧" },
-  { key: "shorts", href: "/shorts", label: "ショート" },
+  { key: "list", href: "/", label: "最近" },
+  { key: "shorts", href: "/shorts", label: "トレンド" },
 ] as const;
 
 // 投稿の見かたの切り替え

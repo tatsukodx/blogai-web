@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import type { AutoPostResult } from "@/app/_types/AutoPost";
 import type { StoredNotice } from "@/app/_types/Notice";
 import type { Post } from "@/app/_types/Post";
 import type {
@@ -77,6 +78,7 @@ export type Social = {
   stickers: StoredSticker[]; // みんなが登録したステッカー (古い順)
   autoPost: boolean;
   nextPostAt: number; // 次に自動投稿をする時刻
+  lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
 };
@@ -116,6 +118,7 @@ const initialSocial = (): Social => ({
   stickers: [],
   autoPost: true,
   nextPostAt: 0,
+  lastAutoPost: null,
   nextPastAt: 0,
   madeImages: [],
 });

@@ -34,17 +34,38 @@ const matches = (social: Social, word: string): Prisma.PostWhereInput => {
   };
 };
 
-// ランダムに選ぶ。exclude (もう見た記事) は除く
-const pickRandomIds = async (count: number, exclude: string[]) => {
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Post" WHERE NOT ("id" = ANY(${exclude}))
-    ORDER BY random() LIMIT ${count}`;
-  return rows.map((r) => r.id);
+// 今よく見られていそうな記事を、上から選ぶ。exclude (もう見た記事) は除く
+// リアクションやコメントが多く、新しいほど上に来る。毎回同じ順にならないよう、少しくじを混ぜる
+const pickTrendIds = async (
+  social: Social,
+  count: number,
+  exclude: string[],
+) => {
+  const rows = await prisma.post.findMany({
+    select: { id: true, createdAt: true },
+    where: { id: { notIn: exclude } },
+  });
+  const isHuman = (id: string) => !social.users.some((u) => u.id === id);
+  const scoreOf = ({ id, createdAt }: (typeof rows)[number]) => {
+    const likes = social.likes[id] ?? [];
+    const comments = social.comments[id] ?? [];
+    const byHuman =
+      likes.filter(isHuman).length +
+      comments.filter((c) => isHuman(c.userId)).length;
+    const hours = (Date.now() - createdAt.getTime()) / 3600000;
+    const heat = 1 + likes.length + comments.length * 1.5 + byHuman * 5;
+    return (heat / (hours + 6) ** 0.8) * (0.6 + Math.random() * 0.8);
+  };
+  return rows
+    .map((row) => ({ id: row.id, score: scoreOf(row) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, count)
+    .map((r) => r.id);
 };
 
 // [GET] /api/posts 投稿記事の一覧 (新しい順)。少しずつ返すので、続きは before を付けて頼む
 // ?before=日時 それより前の記事 / ?tag= / ?author= / ?q=探す言葉 / ?limit=数
-// ?random=1 ランダムに選ぶ (ショート用)。?exclude= に、もう見た記事のIDをカンマでつなぐ
+// ?trend=1 盛り上がっている順 (トレンド用)。?exclude= に、もう見た記事のIDをカンマでつなぐ
 export const GET = async (req: Request) => {
   const params = new URL(req.url).searchParams;
   const count = Math.min(
@@ -58,9 +79,9 @@ export const GET = async (req: Request) => {
   try {
     const social = await readSocial();
     const viewerId = await getViewerId();
-    if (params.has("random")) {
+    if (params.has("trend")) {
       const exclude = (params.get("exclude") ?? "").split(",").filter(Boolean);
-      const ids = await pickRandomIds(count, exclude);
+      const ids = await pickTrendIds(social, count, exclude);
       const rows = await prisma.post.findMany({
         select: postSelect,
         where: { id: { in: ids } },

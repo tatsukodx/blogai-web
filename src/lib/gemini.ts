@@ -80,7 +80,7 @@ export const generateJson = async (
   const limit = Number(process.env.AI_DAILY_LIMIT) || 2000;
   if ((await countUp(`ai:${todayInJapan()}`, 24 * 60)) > limit) {
     throw new GeminiError(
-      "今日のAIはもうお休みです。また明日来てください",
+      `今日のAIはもうお休みです（1日${limit}回まで）。夜0時に戻ります`,
       429,
     );
   }
@@ -118,10 +118,14 @@ export const generateJson = async (
   }
 
   if (!response.ok) {
-    console.error("Gemini API:", response.status, await response.text());
+    const detail = await response.text();
+    console.error("Gemini API:", response.status, detail);
     if (response.status === 429) {
+      // 1日の分を使い切ったのか、1分あたりの分だけかは、返事の中の名前で分かる
       throw new GeminiError(
-        "AIの利用回数の上限に達しました。時間をおいて試してください",
+        /PerDay/i.test(detail)
+          ? "Geminiの今日の無料分を使い切りました。日本時間の夕方（16〜17時）に戻ります"
+          : "AIの利用回数の上限に達しました。時間をおいて試してください",
         429,
       );
     }
