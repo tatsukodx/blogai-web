@@ -19,6 +19,13 @@ const imageModels = [
   "gemini-3.1-flash-lite",
 ];
 
+// Gemini の無料分を使い切ったときの予備。同じキーで使えて、無料の回数が別に数えられる
+const spareModels = ["gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+
+// 1日の分を使い切ったモデルを、いつまで試さずに飛ばすか
+const restUntil = new Map<string, number>();
+const restTime = 10 * 60 * 1000; // 10分
+
 export class GeminiError extends Error {
   constructor(
     message: string,
@@ -61,6 +68,21 @@ const callModel = async (
   }
 };
 
+// 返事の文章から JSON を取り出す
+const readJson = (data: GeminiResponse): unknown => {
+  const text = (data.candidates?.[0]?.content?.parts ?? [])
+    .filter((part) => !part.thought)
+    .map((part) => part.text ?? "")
+    .join("");
+  // 予備のモデルは ```json と ``` で囲んで返すことがある
+  const json = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw new GeminiError("AIの返事を読み取れませんでした", 502);
+  }
+};
+
 // instruction: AIへの指示 / input: 材料になる文章 / schema: 返してほしいJSONの形
 // images: 見てほしい画像 (省略できる)
 export const generateJson = async (
@@ -84,71 +106,99 @@ export const generateJson = async (
       429,
     );
   }
+  const hasImages = images.length > 0;
+  const contents = [
+    {
+      role: "user",
+      parts: [
+        ...images.map(({ data, type }) => ({
+          inlineData: { mimeType: type, data: data.toString("base64") },
+        })),
+        { text: input },
+      ],
+    },
+  ];
+  const jsonConfig = {
+    responseMimeType: "application/json",
+    responseSchema: schema,
+  };
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: instruction }] },
-    contents: [
-      {
-        role: "user",
-        parts: [
-          ...images.map(({ data, type }) => ({
-            inlineData: { mimeType: type, data: data.toString("base64") },
-          })),
-          { text: input },
-        ],
-      },
-    ],
+    contents,
     generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: schema,
+      ...jsonConfig,
       // 画像は細かく見る (1枚あたり約1120トークン)
-      ...(images.length > 0 && { mediaResolution: "MEDIA_RESOLUTION_HIGH" }),
+      ...(hasImages && { mediaResolution: "MEDIA_RESOLUTION_HIGH" }),
     },
   });
+  // 予備のモデルは形を守るのが苦手なので、指示の文章でも形を伝える
+  const spareBody = (config: object) =>
+    JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: `${instruction}\n\n返事は、次の形に合う JSON だけを書いてください。\n${JSON.stringify(schema)}`,
+          },
+        ],
+      },
+      contents,
+      generationConfig: {
+        ...config,
+        thinkingConfig: { thinkingLevel: "minimal" },
+      },
+    });
 
-  const hasImages = images.length > 0;
-  const [first, ...others] = hasImages ? imageModels : models;
+  const askSpare = async (model: string) => {
+    const response = await callModel(
+      model,
+      apiKey,
+      spareBody(jsonConfig),
+      60_000,
+    );
+    if (response.status !== 400) return response;
+    // 形の指定が使えないと断られたら、文章での指示だけにして、もう一度聞く
+    console.warn(`${model}:`, (await response.text()).slice(0, 300));
+    return callModel(model, apiKey, spareBody({}), 60_000);
+  };
+
   const timeout = hasImages ? 40_000 : 30_000; // この時間 (ミリ秒) で打ち切る
-  let response = await callModel(first, apiKey, body, timeout);
-  for (const model of others) {
-    // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害
-    const { status } = response;
-    if (status !== 429 && status !== 404 && status < 500) break;
-    console.warn(`Gemini ${status} のため ${model} に切り替えます`);
-    response = await callModel(model, apiKey, body, timeout);
+  // 全部のモデルが休み中だったときのための、最初の値
+  let status = 429;
+  let detail = "PerDay";
+  for (const model of [...(hasImages ? imageModels : models), ...spareModels]) {
+    if ((restUntil.get(model) ?? 0) > Date.now()) continue;
+    const isSpare = spareModels.includes(model);
+    const response = isSpare
+      ? await askSpare(model)
+      : await callModel(model, apiKey, body, timeout);
+    if (response.ok) {
+      if (isSpare) console.info(`予備の ${model} が返事をしました`);
+      return readJson((await response.json()) as GeminiResponse);
+    }
+    status = response.status;
+    detail = await response.text();
+    console.warn(`${model}:`, status, detail.slice(0, 300));
+    // 1日の分を使い切ったのか、1分あたりの分だけかは、返事の中の名前で分かる
+    if (status === 429 && /PerDay/i.test(detail)) {
+      restUntil.set(model, Date.now() + restTime);
+    }
+    // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害 なら、次のモデルを試す
+    if (!isSpare && status !== 429 && status !== 404 && status < 500) break;
   }
 
-  if (!response.ok) {
-    const detail = await response.text();
-    console.error("Gemini API:", response.status, detail);
-    if (response.status === 429) {
-      // 1日の分を使い切ったのか、1分あたりの分だけかは、返事の中の名前で分かる
-      throw new GeminiError(
-        /PerDay/i.test(detail)
-          ? "Geminiの今日の無料分を使い切りました。日本時間の夕方（16〜17時）に戻ります"
-          : "AIの利用回数の上限に達しました。時間をおいて試してください",
-        429,
-      );
-    }
-    if (response.status === 503 || response.status === 504) {
-      throw new GeminiError(
-        "AIが混み合っています。少し待ってから試してください",
-        503,
-      );
-    }
+  if (status === 429) {
     throw new GeminiError(
-      `AIから返事をもらえませんでした (${response.status})`,
-      502,
+      /PerDay/i.test(detail)
+        ? "Geminiの今日の無料分を使い切りました。日本時間の夕方（16〜17時）に戻ります"
+        : "AIの利用回数の上限に達しました。時間をおいて試してください",
+      429,
     );
   }
-
-  const data = (await response.json()) as GeminiResponse;
-  const text = (data.candidates?.[0]?.content?.parts ?? [])
-    .filter((part) => !part.thought)
-    .map((part) => part.text ?? "")
-    .join("");
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new GeminiError("AIの返事を読み取れませんでした", 502);
+  if (status === 503 || status === 504) {
+    throw new GeminiError(
+      "AIが混み合っています。少し待ってから試してください",
+      503,
+    );
   }
+  throw new GeminiError(`AIから返事をもらえませんでした (${status})`, 502);
 };
