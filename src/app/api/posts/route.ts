@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getViewerId } from "@/lib/auth";
 import { errorResponse } from "@/lib/apiError";
 import { postSelect, toPosts } from "@/lib/postQuery";
+import { kanaForms, searchText, toWords } from "@/lib/searchText";
 import { hiddenIds } from "@/lib/secret";
 import { readSocial, toAuthor, type Social } from "@/lib/social";
 
@@ -23,13 +24,16 @@ const writtenBy = (social: Social, id: string): Prisma.PostWhereInput => {
 // 題名・本文・書いた人の名前のどれかに、その言葉が入っている条件
 const matches = (social: Social, word: string): Prisma.PostWhereInput => {
   const has = (id: string) =>
-    toAuthor(social, id).name.toLowerCase().includes(word.toLowerCase());
+    searchText(toAuthor(social, id).name).includes(searchText(word));
   const writers = [...new Set(["owner", ...Object.values(social.authors)])];
-  const contains = { contains: word, mode: "insensitive" as const };
   return {
     OR: [
-      { title: contains },
-      { content: contains },
+      ...kanaForms(word).flatMap((form) => {
+        // % と _ は「何でもよい」という意味の記号なので、ただの文字として探す
+        const text = form.replace(/[\\%_]/g, "\\$&");
+        const contains = { contains: text, mode: "insensitive" as const };
+        return [{ title: contains }, { content: contains }];
+      }),
       ...writers.filter(has).map((id) => writtenBy(social, id)),
     ],
   };
@@ -65,7 +69,7 @@ const pickTrendIds = async (
 };
 
 // [GET] /api/posts 投稿記事の一覧 (新しい順)。少しずつ返すので、続きは before を付けて頼む
-// ?before=日時 それより前の記事 / ?tag= / ?author= / ?q=探す言葉 / ?limit=数
+// ?before=日時 それより前の記事 / ?tag= / ?author= / ?q=探す言葉 (空白で区切ると、全部に合うもの) / ?limit=数
 // ?trend=1 盛り上がっている順 (トレンド用)。?exclude= に、もう見た記事のIDをカンマでつなぐ
 export const GET = async (req: Request) => {
   const params = new URL(req.url).searchParams;
@@ -76,7 +80,7 @@ export const GET = async (req: Request) => {
   const before = new Date(params.get("before") ?? "");
   const tag = params.get("tag");
   const author = params.get("author");
-  const word = params.get("q")?.trim();
+  const words = toWords(params.get("q") ?? "");
   try {
     const social = await readSocial();
     const viewerId = await getViewerId();
@@ -103,7 +107,7 @@ export const GET = async (req: Request) => {
             ? [{ categories: { some: { category: { name: tag } } } }]
             : []),
           ...(author ? [writtenBy(social, author)] : []),
-          ...(word ? [matches(social, word)] : []),
+          ...words.map((word) => matches(social, word)),
         ],
       },
       orderBy: { createdAt: "desc" },

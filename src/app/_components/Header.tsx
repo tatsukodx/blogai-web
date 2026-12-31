@@ -5,11 +5,15 @@ import NoticeBell from "@/app/_components/NoticeBell";
 import { useSession } from "@/app/_components/SessionProvider";
 import { cn } from "cn";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faFish, faGear } from "@fortawesome/free-solid-svg-icons";
+import {
+  faFish,
+  faGear,
+  faMagnifyingGlass,
+} from "@fortawesome/free-solid-svg-icons";
 
 const settingPages = ["/settings", "/users", "/admin"];
 
-// 画面の上にいつも出ている、ロゴと通知と設定
+// 画面の上にいつも出ている、ロゴと検索と通知と設定
 const Header: React.FC = () => {
   const pathname = usePathname();
   const session = useSession();
@@ -32,6 +36,17 @@ const Header: React.FC = () => {
         </Link>
         {session && (
           <div className="-mr-2 flex items-center gap-1">
+            <Link
+              href="/search"
+              aria-label="検索"
+              title="検索"
+              className={cn(
+                "flex size-10 items-center justify-center rounded-full text-xl hover:bg-panel hover:text-fog",
+                pathname === "/search" ? "text-accent" : "text-mute",
+              )}
+            >
+              <FontAwesomeIcon icon={faMagnifyingGlass} />
+            </Link>
             <NoticeBell />
             <Link
               href="/settings"

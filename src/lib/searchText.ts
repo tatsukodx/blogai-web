@@ -5,3 +5,21 @@ export const searchText = (text: string): string =>
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+export const searchLimit = 50; // 探す言葉の長さ
+
+// 空白で区切った言葉。全部に合うものを探す
+export const toWords = (text: string): string[] =>
+  text.slice(0, searchLimit).split(/\s+/).filter(Boolean).slice(0, 5);
+
+const shift = (text: string, from: RegExp, by: number) =>
+  text.replace(from, (c) => String.fromCharCode(c.charCodeAt(0) + by));
+
+// ひらがなで書いた言葉と、カタカナで書いた言葉。データベースで探すときに両方を使う
+export const kanaForms = (word: string): string[] => [
+  ...new Set([
+    word,
+    shift(word, /[ァ-ヶ]/g, -0x60),
+    shift(word, /[ぁ-ゖ]/g, 0x60),
+  ]),
+];
