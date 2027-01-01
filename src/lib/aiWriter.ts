@@ -1311,15 +1311,10 @@ export const writeReplies = async (
   const others = added.filter((c) => !chain.includes(c));
   return checkLines([...others, ...chain], users, {
     social,
+    postId: post.id,
     context: [
       ...briefLines(post, social),
-      ...(talk.length > 0
-        ? [
-            "これまでのやりとり:",
-            ...talkSoFarLines(social, post.id, talk.slice(-6)),
-          ]
-        : []),
-      `${writer}のコメント: ${commentText(comment, social)}`,
+      `返事をするコメント（${writer}）: ${commentText(comment, social)}`,
     ],
     relations,
     facts,
@@ -2252,6 +2247,7 @@ export const writeComments = async (
   return {
     added: await checkLines(added, users, {
       social,
+      postId: post.id,
       context: briefLines(post, social),
       relations,
     }),
@@ -2433,6 +2429,7 @@ export const writeFight = async (
   }
   return checkLines(added, speakers, {
     social,
+    postId: post.id,
     context: [
       ...briefLines(post, social),
       `言い合いのきっかけ: ${attackerName}から${targetName}へ「${commentText(start, social)}」`,
@@ -2596,6 +2593,7 @@ export const writeChat = async (
   }
   return checkLines(added, speakers, {
     social,
+    postId: post.id,
     context: [
       ...briefLines(post, social),
       `${human}のコメント: ${commentText(comment, social)}`,

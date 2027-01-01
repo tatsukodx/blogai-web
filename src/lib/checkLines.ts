@@ -1,5 +1,9 @@
 import type { User } from "@/app/_types/User";
 import { checkJson } from "@/lib/gemini";
+import { nowText, whenRule, whenText } from "@/lib/calendar";
+import { commentText } from "@/lib/commentText";
+import { talkSoFar } from "@/lib/play";
+import { toWhom } from "@/lib/quotes";
 import { findMentions } from "@/lib/mentions";
 import type { Social, StoredComment } from "@/lib/social";
 import { commenterName } from "@/lib/social";
@@ -8,7 +12,8 @@ import { commenterName } from "@/lib/social";
 
 type Material = {
   social: Social;
-  context: string[]; // 記事の内容と、返信先のコメント
+  postId: string;
+  context: string[]; // 記事の内容
   relations: string[]; // 人間関係
   facts?: string[]; // しりとりの判定など、せりふが守るべきこと
   isWaiting?: boolean; // 人間が画面で待っているなら true (速いほうを使う)
@@ -20,7 +25,10 @@ const rules = [
   "- 口調ちがい: 一人称・語尾・敬語かタメ口か・呼び方が、本人の「性格と口調」と合っていない。途中や最後の1文だけ変わっているものも直す。",
   "- 別人のせりふ: 途中から、話している相手や、記事を書いた人など、ほかの人が言うはずのことを言っている。自分の用事ではないのに、自分のことのように頼んでいる。",
   "- かみ合わない: 返信先のコメントに答えていない、だれの話かを取り違えている、書かれていることと食い違っている。",
+  "- 前の会話と食い違う: 本人が前に言ったことと逆のことを言っている、もう答えの出た質問をまた聞いている、前に出た話や同じ言い回しをくり返している。",
   "- 守るべきことに反している（書かれているときだけ）。",
+  "「それまでの会話」は、ここまでのコメントを古い順に並べたものです。一部だけなので、そこに書かれていないという理由だけで、まちがいと決めつけないでください。冗談や思い出話、本人が意見を変えたとはっきり言っているときも、問題にしません。",
+  whenRule,
   "「@名前」のあとの文は、話している本人が、その名前の人に呼びかけている言葉です。本人の口調で、本人の立場から言う内容にします。",
   "問題がなければ、そのまま通します。好みで言いかえたり、おもしろくしようとしたり、長くしたりしないでください。わざと変わった話し方をする人や、かんちがいしやすい性格の人の言葉は、性格の説明に合っていれば問題にしません。",
   "全部のせりふについて、no に番号、problem に問題点を短く書きます。問題がなければ problem を「なし」、fixed を空にします。",
@@ -34,21 +42,53 @@ const nameIn = (social: Social, text: string) =>
     .sort()
     .join();
 
+const maxRecent = 12; // それまでの会話として見せる、最近のコメントの数
+const maxTalk = 6; // 返信先からさかのぼって見せる数
+const maxOwn = 2; // 話す人が、この記事で前に書いたコメントから見せる数
+
+// それまでの会話。最近のものに、返信先の流れと、話す人が前に言ったことを足す
+const historyOf = (
+  social: Social,
+  postId: string,
+  added: StoredComment[],
+): StoredComment[] => {
+  const comments = social.comments[postId] ?? [];
+  const ids = new Set(comments.slice(-maxRecent).map((c) => c.id));
+  for (const line of added) {
+    const target = comments.find((c) => c.id === line.replyTo);
+    const talk = target ? [...talkSoFar(social, postId, target), target] : [];
+    const own = comments.filter((c) => c.userId === line.userId);
+    for (const c of [...talk.slice(-maxTalk), ...own.slice(-maxOwn)]) {
+      ids.add(c.id);
+    }
+  }
+  return comments.filter((c) => ids.has(c.id));
+};
+
 // 直したせりふを入れて返す。読み直しに失敗したら、元のまま返す
 export const checkLines = async (
   added: StoredComment[],
   speakers: User[],
-  { social, context, relations, facts = [], isWaiting = false }: Material,
+  {
+    social,
+    postId,
+    context,
+    relations,
+    facts = [],
+    isWaiting = false,
+  }: Material,
 ): Promise<StoredComment[]> => {
   const talking = speakers.filter((u) => added.some((c) => c.userId === u.id));
   if (talking.length === 0) return added;
-  const comments = Object.values(social.comments).flat();
-  const targetOf = (c: StoredComment) =>
-    [...added, ...comments].find((o) => o.id === c.replyTo);
+  const all = [...(social.comments[postId] ?? []), ...added];
   const lines = added.map((c, i) => {
-    const target = targetOf(c);
-    return `[${i + 1}] ${commenterName(social, c)}${target ? `（${commenterName(social, target)}の「${target.text.slice(0, 80)}」への返信）` : "（記事への感想）"}: ${c.text}`;
+    const target = all.find((o) => o.id === c.replyTo);
+    return `[${i + 1}] ${commenterName(social, c)}${target ? `（${commenterName(social, target)}の「${commentText(target, social)}」への返信）` : "（記事への感想）"}: ${c.text}`;
   });
+  const history = historyOf(social, postId, added).map(
+    (c) =>
+      `- [${whenText(new Date(c.createdAt))}] ${commenterName(social, c)}${toWhom(social, all, c)}: ${commentText(c, social)}`,
+  );
   try {
     const result = await checkJson(
       rules.join("\n"),
@@ -59,7 +99,11 @@ export const checkLines = async (
         ...(relations.length > 0
           ? ["人間関係（矢印の左の人から見た関係）:", ...relations, ""]
           : []),
+        `今の日時: ${nowText()}`,
         ...context,
+        "",
+        "それまでの会話（古い順）:",
+        ...(history.length > 0 ? history : ["(まだない)"]),
         "",
         ...(facts.length > 0 ? ["守るべきこと:", ...facts, ""] : []),
         "読み直すせりふ:",
