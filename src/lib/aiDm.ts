@@ -122,7 +122,7 @@ export const writeAiDm = async (
             ]
           : [],
       ),
-      "前のやりとり:",
+      "前のやりとり（前に話したことです。今の時刻の話ではありません）:",
       ...(history.length > 0
         ? history.slice(-10).map((m) => `${labelOf(m.userId)}: ${m.text}`)
         : ["(まだない)"]),

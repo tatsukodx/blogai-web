@@ -13,7 +13,13 @@ import {
   writeReplies,
 } from "@/lib/aiWriter";
 import type { User } from "@/app/_types/User";
-import { lastPlay, mentionsPlay, pickJoiner, playParents } from "@/lib/play";
+import {
+  isOpenPlay,
+  lastPlay,
+  mentionsPlay,
+  pickJoiner,
+  playParents,
+} from "@/lib/play";
 import { asPostImages, commentText } from "@/lib/commentText";
 import { toPostDm } from "@/lib/dmQuote";
 import { comesWhenCalled } from "@/lib/appear";
@@ -37,7 +43,6 @@ import {
   toAuthor,
   updateSocial,
   type Social,
-  type StoredComment,
 } from "@/lib/social";
 import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
@@ -131,21 +136,20 @@ export const joinPlay = async (
     const list = social.comments[postId] ?? [];
     const last = list.find((c) => c.id === lastId);
     // もうだれかが続けていたら、列が分かれるので加わらない
-    const isOpen = (comments: StoredComment[]) =>
-      comments.some((c) => c.id === lastId) &&
-      !comments.some((c) => c.replyTo === lastId);
-    if (!last || !isOpen(list)) return;
+    if (!last || !isOpenPlay(social, postId, lastId)) return;
     if (Date.now() - Date.parse(last.createdAt) > freshTime) return;
     const post = await findPost(postId);
     const added = await writeReplies(post, last, users, social, true);
-    // 遊んでいた人間にも、知らせが届くようにする
+    // 遊んでいた人間にも、1回だけ知らせが届くようにする
     const human = threadOf(social, postId, lastId).findLast(
       (c) => !social.users.some((u) => u.id === c.userId),
     );
-    if (human && added[0]) added[0].alsoTo = [human.id];
+    const isTold = list.some((c) => human && c.alsoTo?.includes(human.id));
+    if (human && !isTold && added[0]) added[0].alsoTo = [human.id];
     await updateSocial((latest) => {
-      const now = latest.comments[postId] ?? [];
-      if (isOpen(now)) latest.comments[postId] = [...now, ...added];
+      if (isOpenPlay(latest, postId, lastId)) {
+        latest.comments[postId] = [...latest.comments[postId], ...added];
+      }
     }, quiet);
   } catch (e) {
     console.warn("遊びへの参加:", e instanceof Error ? e.message : e);

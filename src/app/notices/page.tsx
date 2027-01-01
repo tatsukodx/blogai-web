@@ -16,7 +16,7 @@ import Avatar from "@/app/_components/Avatar";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
 import type { Notice, NoticeKind, NoticeList } from "@/app/_types/Notice";
 import { apiFetch } from "@/app/_utils/apiClient";
-import { timeAgo } from "@/app/_utils/timeAgo";
+import TimeAgo from "@/app/_components/TimeAgo";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
 const looks: Record<NoticeKind, { icon: IconDefinition; color: string }> = {
@@ -118,7 +118,7 @@ const Page: React.FC = () => {
                   )}
                 </span>
                 <span className="flex flex-col items-end gap-1.5 text-sm whitespace-nowrap text-mute">
-                  {timeAgo(notice.createdAt)}
+                  <TimeAgo at={notice.createdAt} />
                   {notice.isNew && (
                     <span className="size-2 rounded-full bg-pink-400">
                       <span className="sr-only">新着</span>

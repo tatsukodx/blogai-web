@@ -1,7 +1,5 @@
 import { pickLateResponders, writeReplies } from "@/lib/aiWriter";
-import { addReplies, findPost, joinPlay } from "@/lib/addComments";
-import { lastPlay, pickJoiner } from "@/lib/play";
-import { threadOf } from "@/lib/quotes";
+import { addReplies, findPost } from "@/lib/addComments";
 import { canSee } from "@/lib/secret";
 import { readSocial, updateSocial, type Social } from "@/lib/social";
 
@@ -12,7 +10,7 @@ const day = 24 * 60 * minute;
 const minAge = 5 * minute; // 書いたばかりのコメントには、まだ来ない
 const maxAge = 14 * day; // これより古いコメントには、もう来ない
 const maxLate = 2; // 1つのコメントに、あとから届く返事の数
-const maxComments = 60; // これ以上コメントのある記事には、もう来ない (遊びの途中なら来る)
+const maxComments = 60; // これ以上コメントのある記事には、もう来ない
 const retryTime = 3 * minute; // AIの混雑などで書けなかったとき、次に試すまでの時間
 const nextInterval = () => (10 + Math.random() * 10) * minute; // 10〜20分に1回
 const unansweredAge = 3 * minute; // この時間がたっても返事がなければ、もう一度頼む
@@ -22,7 +20,6 @@ const firstInterval = () => (1 + Math.random() * 2) * minute;
 export type LateTarget = {
   postId: string;
   commentId: string;
-  isJoin?: boolean; // 遊びの最後の手。だれかが続けて加わる
   isUnanswered?: boolean; // AIの混雑などで、まだ1つも返事が付いていないもの
 };
 
@@ -85,24 +82,8 @@ export const pickLateTarget = (
       const at = Date.parse(comment.createdAt);
       if (comment.userId !== userId) return [];
       if (now - at < minAge || now - at > maxAge) return [];
-      // 遊びの途中なら、いちばん新しい手に続けて、ほかの人が加わる
-      if (list.some((c) => c.replyTo === comment.id && c.play)) {
-        const last = lastPlay(social, postId, comment.id);
-        const thread = threadOf(social, postId, comment.id);
-        const joined = thread.filter(
-          (c) => c.play && Date.parse(c.createdAt) - at > minAge,
-        ).length;
-        const isOpen =
-          last &&
-          joined < maxLate &&
-          now - Date.parse(last.createdAt) > minAge &&
-          now - Date.parse(last.createdAt) < day &&
-          thread.findLast((c) => c.userId === userId)?.id === comment.id &&
-          !list.some((c) => c.replyTo === last.id);
-        return isOpen
-          ? [{ postId, commentId: last.id, isJoin: true, order: 1 }]
-          : [];
-      }
+      // 遊びの続きは、別の決まりで書く (pickRelay)
+      if (list.some((c) => c.replyTo === comment.id && c.play)) return [];
       if (list.length >= maxComments) return [];
       const late = list.filter(
         (c) =>
@@ -113,7 +94,7 @@ export const pickLateTarget = (
       if (late >= maxLate) return [];
       // 新しくて、まだ返事の来ていないものほど選ばれやすい
       const order = Math.random() ** (1 + (now - at) / (2 * day) + late * 2);
-      return [{ postId, commentId: comment.id, isJoin: false, order }];
+      return [{ postId, commentId: comment.id, order }];
     });
   });
   const chosen = targets.sort((a, b) => b.order - a.order)[0];
@@ -121,14 +102,13 @@ export const pickLateTarget = (
     ? {
         postId: chosen.postId,
         commentId: chosen.commentId,
-        isJoin: chosen.isJoin,
       }
     : null;
 };
 
 export const addLateReply = async (
   viewerId: string,
-  { postId, commentId, isJoin, isUnanswered }: LateTarget,
+  { postId, commentId, isUnanswered }: LateTarget,
 ): Promise<void> => {
   try {
     if (isUnanswered) {
@@ -136,13 +116,6 @@ export const addLateReply = async (
       await updateSocial((social) => {
         social.nextReplyAt[viewerId] = Date.now() + nextInterval();
       });
-      return;
-    }
-    if (isJoin) {
-      const social = await readSocial();
-      const last = social.comments[postId]?.find((c) => c.id === commentId);
-      const joiner = last && pickJoiner(social, postId, last, []);
-      if (joiner) await joinPlay(postId, commentId, [joiner]);
       return;
     }
     const post = await findPost(postId);

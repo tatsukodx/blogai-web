@@ -280,12 +280,17 @@ const times = [
     hint: "夜ふかし、眠れない、夜食、静けさ、夜中だけの考えごと",
   },
   {
-    from: 19,
-    name: "夜",
-    hint: "晩ごはん、風呂、くつろぐ時間、今日のふり返り、寝る前の楽しみ",
+    from: 21,
+    name: "夜遅く",
+    hint: "風呂上がり、寝る前の楽しみ、今日のふり返り、明日の準備、夜食の誘惑",
   },
   {
-    from: 17,
+    from: 19,
+    name: "夜",
+    hint: "晩ごはん、食後、くつろぐ時間、家でのひとこま",
+  },
+  {
+    from: 16,
     name: "夕方",
     hint: "帰り道、夕焼け、晩ごはんの買い物、放課後や仕事終わり",
   },
@@ -328,6 +333,26 @@ export const nowText = (now = new Date()): string => {
   });
   return `${text}（${timeOf(now).name}）`;
 };
+
+// 記事やコメントが書かれた時刻。「今日の9:05（朝）」の形。AIが今のことと取り違えないように添える
+export const whenText = (at: Date, now = new Date()): string => {
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60000);
+  if (minutes < 5) return "たった今";
+  if (minutes < 60) return `${minutes}分前`;
+  const { month, date, hour, start } = partsOf(at);
+  const days = Math.round((partsOf(now).start - start) / dayMs);
+  const clock = `${hour}:${String(at.getUTCMinutes()).padStart(2, "0")}`;
+  const dayName =
+    days === 0
+      ? "今日"
+      : days === 1
+        ? "昨日"
+        : `${days}日前（${month}月${date}日）`;
+  return `${dayName}の${clock}（${timeOf(at).name}）`;
+};
+
+export const whenRule =
+  "記事・コメント・メッセージに付いている時刻は、それが書かれたときのものです。その中の「今」「今日」「朝」「これから」などは、書かれたときの話として読み、今の日時と取り違えないでください。時刻の書き方をまねて、本文に書き写すこともしません。";
 
 // 今の日時にちなんだ話の、1日の本数。同じ話ばかりにならないように数える
 export type TimelyCount = { date: string; counts: Record<string, number> };
@@ -375,7 +400,7 @@ export const pickTimely = (
     max: 4,
     weight: 3,
     lines: [
-      `話の中心は、「今が${time.name}であること」にしてください。${time.hint}などから1つにしぼり、この人物が今まさに何をしていて、何を思ったかを具体的に書きます。`,
+      `話の中心は、「今が${time.name}（${partsOf(now).hour}時台）であること」にしてください。${time.hint}などから1つにしぼり、この人物が今まさに何をしていて、何を思ったかを具体的に書きます。`,
     ],
   };
   const counts = saved?.date === `${month}-${date}` ? saved.counts : {};

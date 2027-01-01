@@ -1,5 +1,7 @@
 import type { User } from "@/app/_types/User";
 import { activeUsers } from "@/lib/appear";
+import { whenText } from "@/lib/calendar";
+import { shuffle } from "@/lib/shuffle";
 import { commentText } from "@/lib/commentText";
 import { threadOf, toWhom } from "@/lib/quotes";
 import {
@@ -24,6 +26,65 @@ export const lastPlay = (
   commentId: string,
 ): StoredComment | undefined =>
   threadOf(social, postId, commentId).findLast((c) => c.play);
+
+// まだだれも続けていない手か。住人の応援が付いただけなら、続けられる
+export const isOpenPlay = (
+  social: Social,
+  postId: string,
+  commentId: string,
+): boolean => {
+  const comments = social.comments[postId] ?? [];
+  const isAi = (id: string) => social.users.some((u) => u.id === id);
+  return (
+    comments.some((c) => c.id === commentId) &&
+    !comments.some(
+      (c) =>
+        c.replyTo === commentId && (c.play || c.endsPlay || !isAi(c.userId)),
+    )
+  );
+};
+
+const minute = 60 * 1000;
+const minRest = 5 * minute; // 人間の番を待つ時間。これより早くは続けない
+const maxRest = 24 * 60 * minute; // これより前に止まった遊びは続けない
+const maxHands = 40; // 住人だけで続ける、1つの遊びの手の数
+const maxAlone = 8; // 人間が来ないまま、住人だけで続ける手の数
+
+// 住人どうしで続きを書く遊びを1つ選ぶ。続きを待っている手と、続ける人を返す
+export const pickRelay = (
+  social: Social,
+  now: number,
+): { postId: string; commentId: string; users: User[] } | null => {
+  const isAi = (id: string) => social.users.some((u) => u.id === id);
+  const open = Object.entries(social.comments).flatMap(([postId, list]) => {
+    const last = list.findLast((c) => c.play);
+    if (!last || !isOpenPlay(social, postId, last.id)) return [];
+    const rest = now - Date.parse(last.createdAt);
+    if (rest < minRest || rest > maxRest) return [];
+    const thread = threadOf(social, postId, last.id);
+    const human = thread.findLast((c) => !isAi(c.userId));
+    const hands = thread.filter(
+      (c) =>
+        c.play &&
+        (!human ||
+          Date.parse(c.createdAt) - Date.parse(human.createdAt) > minRest),
+    );
+    return hands.length < (human ? maxAlone : maxHands)
+      ? [{ postId, last, hasHuman: !!human }]
+      : [];
+  });
+  const chosen = shuffle(open)[0];
+  if (!chosen) return null;
+  const { postId, last, hasHuman } = chosen;
+  const count = 1 + Math.floor(Math.random() * 2) + (hasHuman ? 0 : 1);
+  const users: User[] = [];
+  for (let i = 0; i < count; i++) {
+    const ids = users.map((u) => u.id);
+    const user = pickJoiner(social, postId, last, ids);
+    if (user) users.push(user);
+  }
+  return users.length > 0 ? { postId, commentId: last.id, users } : null;
+};
 
 // このコメントの相手が、遊びの途中で書いたコメント。遊びの途中でなければ空
 export const playParents = (
@@ -86,7 +147,7 @@ export const talkSoFarLines = (
 ) =>
   talk.map(
     (c) =>
-      `- ${commenterName(social, c)}${toWhom(social, social.comments[postId] ?? [], c)}: ${commentText(c, social).slice(0, maxText)}`,
+      `- [${whenText(new Date(c.createdAt))}] ${commenterName(social, c)}${toWhom(social, social.comments[postId] ?? [], c)}: ${commentText(c, social).slice(0, maxText)}`,
   );
 
 // 順番に続ける遊びの名前や、誘う言葉
@@ -177,6 +238,21 @@ export const findMistake = (
     : `「${move}」（${word}）は、前の言葉「${toReading(previous)}」につながっていません`;
 };
 
+const fieldRules = [
+  "- game には遊びの名前を入れます。遊びでなければ空にします。",
+  "- heard には、しりとりのとき、続ける元になった、相手や記事の言葉の読みを、ひらがなだけで書きます。ほかのときは空にします。",
+  "- turn には、遊びの途中のときだけ、前の人の手、次の手の条件、もう出た手を、本文より先に短く整理します。遊びでなければ空にします。",
+  "- move には、自分の手（しりとりなら言葉、クイズなら答えや問題）だけを、reading にはその読みをひらがなだけで書きます。text の中にも、move と同じものを必ず入れます。遊びでなければ空にします。",
+  "- しりとりでは、前の言葉の読みの最後の文字で始まる、実在の言葉を1つ出します。「ー」で終わる言葉はその前の文字、小さい「ゃゅょ」は大きい文字として続けます。もう出た言葉と、「ん」で終わる言葉は使えません。",
+];
+
+// 新しい記事のコメント欄で、何人かが続けて遊ぶときの決まり
+export const relayRules = [
+  "- 列は必ず1本にします。1人目だけが記事の言葉に続け（自分から始めるなら、好きな言葉を出し）、次の人は、必ず直前に出た手に続けて、その人の名前を replyTo に入れます。同じ手に2人以上が続けてはいけません。",
+  "- 遊ばない人は、答えや続きの言葉を書かず、move と reading を空、isPlay を false にします。",
+  ...fieldRules,
+];
+
 type Players = {
   names: string[]; // 答える順
   joiners: string[]; // そのうち、途中から加わる人
@@ -201,14 +277,11 @@ export const playRules = ({ names, joiners, watchers, used }: Players) => [
         `- ${watchers.join("、")}は見ている側です。答えや続きの言葉は言わず、応援やツッコミだけをし、move と reading を空、isPlay を false にします。`,
       ]
     : []),
-  "- game には遊びの名前を入れます。遊びでなければ空にします。",
-  "- heard には、しりとりのとき、返事をするコメントで相手が出した言葉の読みを、ひらがなだけで書きます。ほかのときは空にします。",
-  "- turn には、遊びの途中のときだけ、前の人の手、次の手の条件、もう出た手を、本文より先に短く整理します。遊びでなければ空にします。",
-  "- move には、自分の手（しりとりなら言葉、クイズなら答えや問題）だけを、reading にはその読みをひらがなだけで書きます。text の中にも、move と同じものを必ず入れます。遊びでなければ空にします。",
-  "- しりとりでは、前の言葉の読みの最後の文字で始まる、実在の言葉を1つ出します。「ー」で終わる言葉はその前の文字、小さい「ゃゅょ」は大きい文字として続けます。もう出た言葉と、「ん」で終わる言葉は使えません。",
+  ...fieldRules,
   ...(used.length > 0
     ? [`- もう出た言葉（使えません）: ${used.join("、")}`]
     : []),
+  "- 相手が自分の手を出さず、応援や感想だけを書いたときは、その前に出ていた手に続けて、遊びを進めてかまいません。そのときの heard には、続ける元の言葉の読みを書きます。",
   "- 相手がルールをまちがえたり、「ん」で終わったりしたら、その人らしく教えます。",
   "- 遊びの名前が話に出ただけで、誘われていなければ、ふつうに返事をします。",
   "- isPlay は、遊びがこのあとも続くときだけ true にします。決着がついたときや、相手がやめたり別の話を始めたりしたときは false です。",

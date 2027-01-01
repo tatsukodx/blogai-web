@@ -1,7 +1,13 @@
 import { postIntervalLimits, type AutoPostStatus } from "@/app/_types/AutoPost";
 import { after, NextResponse } from "next/server";
 import type { User } from "@/app/_types/User";
-import { addPastComments, continueTalk, finishAiPost } from "@/lib/addComments";
+import { pickRelay } from "@/lib/play";
+import {
+  addPastComments,
+  continueTalk,
+  finishAiPost,
+  joinPlay,
+} from "@/lib/addComments";
 import { activeUsers } from "@/lib/appear";
 import { denyUnlessOwner, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
@@ -123,6 +129,9 @@ export const PUT = async (req: Request) => {
   }
 };
 
+// 遊びの続きは、7〜12分に1回
+const nextPlayInterval = () => (7 + Math.random() * 5) * 60 * 1000;
+
 // [POST] /api/activity ユーザーたちを少し動かす
 // サイトを開いている間、画面から定期的に呼ばれる
 export const POST = async () => {
@@ -133,8 +142,8 @@ export const POST = async () => {
     });
 
     const viewerId = await getViewerId();
-    const { writer, pastPost, dmSender, lateTarget } = await updateSocial(
-      (social) => {
+    const { writer, pastPost, dmSender, lateTarget, relay } =
+      await updateSocial((social) => {
         // 1. 記事やコメントに、3〜6件いいねする。新しい記事ほど付きやすい
         const targets = posts.flatMap(({ id }, i) => [
           {
@@ -196,20 +205,28 @@ export const POST = async () => {
           : undefined;
         if (past) social.nextPastAt = now + nextPastInterval();
 
+        // コメント欄の遊びが止まっていれば、住人どうしで続ける
+        const canRelay = social.autoPost && now >= social.nextPlayAt;
+        const nextRelay = canRelay ? pickRelay(social, now) : null;
+        if (nextRelay) social.nextPlayAt = now + nextPlayInterval();
+
         // 4. 今サイトを開いている人に、DMで話しかける人を決める
         return {
           writer: next,
           pastPost: past,
+          relay: nextRelay,
           dmSender: pickDmSender(social, viewerId, now),
           // 5. その人の前のコメントに、あとから返事をする
           lateTarget: social.autoPost
             ? pickLateTarget(social, viewerId, now)
             : null,
         };
-      },
-    );
+      });
 
     if (dmSender) after(() => sendFirstDm(viewerId, dmSender));
+    if (relay) {
+      after(() => joinPlay(relay.postId, relay.commentId, relay.users));
+    }
     if (lateTarget) after(() => addLateReply(viewerId, lateTarget));
 
     let newPost: { id: string; title: string; userName: string } | null = null;

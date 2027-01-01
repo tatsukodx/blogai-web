@@ -8,7 +8,13 @@ import { commentText } from "@/lib/commentText";
 import { gemmaMark, generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
-import { countTimely, nowText, pickTimely } from "@/lib/calendar";
+import {
+  countTimely,
+  nowText,
+  pickTimely,
+  whenRule,
+  whenText,
+} from "@/lib/calendar";
 import { addPostMentions, addQuoteNotice } from "@/lib/notices";
 import { linksFromContent } from "@/lib/postCategories";
 import { isSticker, replaceImages } from "@/lib/postImages";
@@ -34,6 +40,7 @@ import {
   pickJoiner,
   playParents,
   playRules,
+  relayRules,
   talkSoFar,
   talkSoFarLines,
   usedReadings,
@@ -94,6 +101,7 @@ type PostText = {
   title: string;
   content: string;
   coverImageURL: string;
+  createdAt?: Date;
   // 引用している記事 (あれば)。コメントの引用なら talk も入る
   quoted?: Omit<PostText, "quoted" | "dm"> & {
     authorName: string;
@@ -129,10 +137,16 @@ const quotedRule = ({ quoted, dm }: PostText) => {
 };
 
 // 記事を、AIに渡す文章にする
+// コメントの前に付ける、書かれた時刻
+const stamp = (c: StoredComment) => `[${whenText(new Date(c.createdAt))}] `;
+
 const postLines = (post: PostText, social: Social): string[] => {
   const cover = social.imageNotes[post.coverImageURL];
   return [
     `記事のタイトル: ${post.title}`,
+    ...(post.createdAt
+      ? [`記事が書かれた時刻: ${whenText(post.createdAt)}`]
+      : []),
     ...(post.isSecret
       ? [
           "（シークレット投稿。読めるのは、書いた人と、このブログの住人だけです。それ以外の人を「@」で呼ばないでください）",
@@ -609,6 +623,7 @@ export const writePost = async (
             "「みんなの最近の記事」に出てくる話題は、もう書かれたものです。切り口を変えただけの同じ話や、似たタイトルにはしないでください。",
           ]),
       `今の日時は、${nowText()}です。${timely ? "" : "無理に触れなくてかまいませんが、"}今の季節や時間帯と食い違うことは書かないでください。「今日は〇〇の日」と書いてよいのは、この指示に書かれているときだけです。`,
+      ...(isReaction ? [whenRule] : []),
       "書き出しは、あいさつや天気の話ではなく、本題から始めてください。",
       ...(hasImage
         ? [
@@ -743,6 +758,7 @@ export const writePost = async (
   return { id: post.id, title: post.title };
 };
 
+const startPlayRate = 0.06; // 新しい記事のコメント欄で、住人が自分たちでしりとりを始める割合
 const maxPlayers = 3; // 遊びの途中で、1回に続けて答える人数
 const joinRate = 0.5; // 遊びの途中に、ほかの人が1人加わる割合
 const maxResponders = 6; // 管理人のコメント1つに返事をする人数
@@ -891,6 +907,18 @@ type ReplyItem = Partial<
   >
 >;
 const playKeys = ["game", "heard", "turn", "move", "reading", "isPlay"];
+const playFields = {
+  game: { type: "STRING" },
+  heard: { type: "STRING" },
+  turn: { type: "STRING" },
+  move: { type: "STRING" },
+  reading: { type: "STRING" },
+  isPlay: { type: "BOOLEAN" },
+};
+
+// 自分の手を本文に書き忘れていたら、うしろに足す
+const withMove = (text: string, { move }: Play) =>
+  move.length <= 40 && !text.includes(move) ? `${text}「${move}」` : text;
 
 // AIの答えから、遊びの手を取り出す。遊びが続かないなら null
 const toPlay = (item: ReplyItem): Play | null => {
@@ -945,7 +973,8 @@ export const writeReplies = async (
         .filter((c) => isReplyTo(c, comment.id))
         .slice(-6)
     : [];
-  const isLate = since.length > 0; // まだ返事がなければ、ふつうに答える
+  // まだ返事がないときと、遊びの続きを書くときは、ふつうに答える
+  const isLate = since.length > 0 && !isPlaying;
   // 言い合いで呼ばれた助っ人は、どちらが正しいかを決めてから、反論か仲裁をする
   const isHelper = (user: User) =>
     user.appear === "fight" &&
@@ -1003,6 +1032,7 @@ export const writeReplies = async (
     ),
     "",
     `今の日時: ${nowText()}`,
+    whenRule,
     `この記事を書いた人: ${nameOf(social, authorId)}`,
     ...quotedRule(post),
     ...(writerBio ? [`${writer}の自己紹介: ${toPlainText(writerBio)}`] : []),
@@ -1065,7 +1095,8 @@ export const writeReplies = async (
     "これまでのコメント:",
     ...(before.length > 0
       ? before.map(
-          (c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`,
+          (c) =>
+            `- ${stamp(c)}${commenterName(social, c)}: ${commentText(c, social)}`,
         )
       : ["(なし)"]),
     ...(talk.length > 0
@@ -1083,7 +1114,8 @@ export const writeReplies = async (
           "",
           "このコメントに、すでに付いている返事:",
           ...since.map(
-            (c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`,
+            (c) =>
+              `- ${stamp(c)}${commenterName(social, c)}: ${commentText(c, social)}`,
           ),
         ]
       : []),
@@ -1102,14 +1134,7 @@ export const writeReplies = async (
             enum: [...sides.map((s) => s.label), mediation, noRuling],
           },
         }),
-        ...(canPlay && {
-          game: { type: "STRING" },
-          heard: { type: "STRING" },
-          turn: { type: "STRING" },
-          move: { type: "STRING" },
-          reading: { type: "STRING" },
-          isPlay: { type: "BOOLEAN" },
-        }),
+        ...(canPlay && playFields),
         text: { type: "STRING" },
         isHeated: { type: "BOOLEAN" },
         ...(stickers && { sticker: { type: "STRING" } }),
@@ -1188,10 +1213,7 @@ export const writeReplies = async (
     const play = moves.get(user);
     // つながらない手は載せない。1人も答えられなかったときだけ、そのまま載せる
     if (mistake && isPlayer(user) && !play && moves.size > 0) return [];
-    // 自分の手を本文に書き忘れていたら、うしろに足す
-    const isForgotten =
-      play && play.move.length <= 40 && !item.text.includes(play.move);
-    const text = isForgotten ? `${item.text}「${play.move}」` : item.text;
+    const text = play ? withMove(item.text, play) : item.text;
     // 助っ人は、まちがっていると判断した人に反論する。決められなければ、全員に向けた仲裁にする
     const wrong = sides.find((s) => s.label === item?.ruling);
     const replyTo = !isHelper(user)
@@ -1214,6 +1236,7 @@ export const writeReplies = async (
         ...(replyTo.length > 1 && { alsoTo: replyTo.slice(1) }),
         ...(isHeated && { isHeated: true }),
         ...(play && { play }),
+        ...(isPlaying && isPlayer(user) && !play && { endsPlay: true }),
       },
     ];
   });
@@ -1544,6 +1567,7 @@ export const writeDm = async (request: DmRequest) => {
       ? ["ほかの住人（名前だけ知っている人もいる）:", ...roster]
       : []),
     `今の日時: ${nowText()}`,
+    whenRule,
     "",
     ...(isFirst
       ? [
@@ -1612,7 +1636,7 @@ export const writeDm = async (request: DmRequest) => {
 
   const lineOf = (m: Message) =>
     [
-      `${m.isMine ? name : user.name}:`,
+      `[${whenText(new Date(m.createdAt))}] ${m.isMine ? name : user.name}:`,
       ...(m.quote
         ? [`（引用した: ${quoteNotes.get(m.id) ?? "今はもう消されたもの"}）`]
         : []),
@@ -1919,6 +1943,16 @@ export const writeComments = async (
     ]);
   const call = caller && callee && { from: caller.label, to: callee };
 
+  // 記事で遊びに誘われているとき。誘われていなくても、ごくたまに自分たちで始める
+  const isInvited = mentionsPlay([post.title, post.content]);
+  const isStarting =
+    !isInvited &&
+    !isPast &&
+    all.length === 0 &&
+    users.length >= 5 &&
+    Math.random() < startPlayRate;
+  const canPlay = (isInvited || isStarting) && !all.some((c) => c.play);
+
   const stickers = offerStickers(social, commentStickerRate, "多くても1人だけ");
   const { names: stickerNames, idOf } = stickerChoices(social);
   const instruction = [
@@ -1929,6 +1963,7 @@ export const writeComments = async (
     ),
     "",
     `今の日時: ${nowText()}`,
+    whenRule,
     `この記事を書いた人: ${nameOf(social, authorId)}`,
     ...quotedRule(post),
     ...(relations.length > 0
@@ -1978,11 +2013,15 @@ export const writeComments = async (
       ? [
           "コメント欄では、しりとりやクイズなどの遊びが続いています。順番がくずれるので、ここでは答えや続きの言葉を書かず、応援・ツッコミ・記事の感想だけにしてください。",
         ]
-      : mentionsPlay([post.title, post.content])
-        ? [
-            "記事の中で、しりとりなど順番に続ける遊びに誘われているなら、列を1本にしてください。1人目だけが記事の手に続け、次に加わる人は、必ず直前に出た手に続けて、その人の名前を replyTo に入れます。同じ手に2人以上が続けてはいけません。加わらずに、応援や感想だけを書く人がいてもかまいません。",
-          ]
-        : []),
+      : []),
+    ...(canPlay
+      ? [
+          isStarting
+            ? "今回は、書く人のうち1人が、記事に出てきた言葉から、思いつきでしりとりを始めます。ほかの2〜4人が、順番に続けてください。残りの人は、ふつうに記事へコメントします。"
+            : "記事の中で、しりとりなど順番に続ける遊びに誘われているなら、3人以上が順番に続けてください。残りの人は、応援や感想を書きます。誘われていなければ、ふつうにコメントします。",
+          ...relayRules,
+        ]
+      : []),
     "text に「@」は使わないでください。",
     "ほかの人のコメントへの返信なら replyTo に相手の名前を、記事そのものへの感想なら空の文字を入れます。返信は、すでにあるコメントか、自分より前に書かれたコメントにだけできます。",
     alsoToRule,
@@ -2009,7 +2048,7 @@ export const writeComments = async (
       ...(existing.length > 0
         ? existing.map(
             (c) =>
-              `- ${commenterName(social, c)}${toWhom(social, existing, c)}: ${commentText(c, social)}`,
+              `- ${stamp(c)}${commenterName(social, c)}${toWhom(social, existing, c)}: ${commentText(c, social)}`,
           )
         : ["(まだない)"]),
     ].join("\n"),
@@ -2028,6 +2067,7 @@ export const writeComments = async (
             description: "返信する相手の名前。記事への感想なら空の文字",
           },
           alsoTo: { type: "ARRAY", items: { type: "STRING" } },
+          ...(canPlay && playFields),
           text: { type: "STRING", description: "コメント本文" },
           isHeated: { type: "BOOLEAN" },
           reaction: { type: "STRING" },
@@ -2040,13 +2080,21 @@ export const writeComments = async (
           "speaker",
           "replyTo",
           "alsoTo",
+          ...(canPlay ? playKeys : []),
           "text",
           "isHeated",
           "reaction",
           ...(stickers ? ["sticker"] : []),
           ...(call ? ["call"] : []),
         ],
-        required: ["speaker", "replyTo", "text", "isHeated", "reaction"],
+        required: [
+          "speaker",
+          "replyTo",
+          ...(canPlay ? playKeys : []),
+          "text",
+          "isHeated",
+          "reaction",
+        ],
       },
     },
   );
@@ -2055,12 +2103,32 @@ export const writeComments = async (
   const reactions: Record<string, string> = {}; // 人のID → 記事に付けるステッカー
   for (const item of Array.isArray(list) ? list : []) {
     const user = users[labels.indexOf(item?.speaker)];
-    const text = typeof item?.text === "string" ? item.text.trim() : "";
-    if (!user || !text) continue;
+    const body = typeof item?.text === "string" ? item.text.trim() : "";
+    if (!user || !body) continue;
+    // 遊びの手は、直前の手につながっているものだけを載せる
+    const play = canPlay ? toPlay(item) : null;
+    const before = added.findLast((c) => c.play);
+    if (play) {
+      const heard =
+        !before && typeof item.heard === "string"
+          ? item.heard.trim().slice(0, 40)
+          : "";
+      if (heard) play.heard = heard;
+      const isBroken =
+        before?.userId === user.id ||
+        (isShiritori(play.game) &&
+          findMistake(play, before?.play?.reading ?? heard, [
+            ...usedReadings(added),
+            ...usedReadings([{ play: { ...play, reading: "" } }]),
+          ]));
+      if (isBroken) continue;
+    }
+    const text = play ? withMove(body, play) : body;
     // 名前が合う人の、いちばん新しいコメントを返信先にする
-    const target = [...existing, ...added].findLast(
+    const named = [...existing, ...added].findLast(
       (c) => c.userId !== user.id && commenterName(social, c) === item.replyTo,
     );
+    const target = play && before ? before : named;
     const mine = added.filter((c) => c.userId === user.id);
     if (user.id === authorId) {
       // 本人は返信だけ。同じコメントに2回は返さない
@@ -2098,6 +2166,7 @@ export const writeComments = async (
           social,
         ),
       }),
+      ...(play && { play }),
       ...(item.isHeated === true && { isHeated: true }),
     });
   }
@@ -2193,6 +2262,8 @@ export const writeFight = async (
     `ブログのコメント欄で、${attackerName}と${targetName}が言い合いになっています。その続きを、次の人たちを演じ分けて書いてください。`,
     ...speakers.map((u, i) => `- ${labels[i]}: ${u.style}`),
     "",
+    `今の日時: ${nowText()}`,
+    whenRule,
     ...(relations.length > 0
       ? ["人間関係（矢印の左の人から見た関係）:", ...relations, ""]
       : []),
@@ -2229,7 +2300,10 @@ export const writeFight = async (
       ...comments
         .slice(-15)
         .filter((c) => c.id !== start.id)
-        .map((c) => `- ${commenterName(social, c)}: ${commentText(c, social)}`),
+        .map(
+          (c) =>
+            `- ${stamp(c)}${commenterName(social, c)}: ${commentText(c, social)}`,
+        ),
       "",
       `きっかけのコメント（${attackerName} から ${targetName} へ）:`,
       commentText(start, social),
@@ -2334,6 +2408,8 @@ export const writeChat = async (
     `ブログのコメント欄で、${human}のコメントに返事が付きました。そこから会話が続いていく様子を、次の人たちを演じ分けて書いてください。`,
     ...speakers.map((u, i) => `- ${labels[i]}: ${u.style}`),
     "",
+    `今の日時: ${nowText()}`,
+    whenRule,
     `この記事を書いた人: ${nameOf(social, authorIdOf(social, post.id))}`,
     ...(relations.length > 0
       ? ["人間関係（矢印の左の人から見た関係）:", ...relations]
@@ -2368,7 +2444,7 @@ export const writeChat = async (
         .slice(-15)
         .map(
           (c) =>
-            `- ${commenterName(social, c)}${toWhom(social, comments, c)}: ${commentText(c, social)}`,
+            `- ${stamp(c)}${commenterName(social, c)}${toWhom(social, comments, c)}: ${commentText(c, social)}`,
         ),
     ].join("\n"),
     {

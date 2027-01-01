@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faLock } from "@fortawesome/free-solid-svg-icons";
 import Avatar from "@/app/_components/Avatar";
 import type { Author } from "@/app/_types/User";
-import { timeAgo } from "@/app/_utils/timeAgo";
+import TimeAgo from "@/app/_components/TimeAgo";
 import { profileHref } from "@/lib/mentions";
 
 type Props = {
@@ -71,7 +71,7 @@ const AuthorLine: React.FC<Props> = ({
         dateTime={createdAt}
         className="ml-auto text-sm whitespace-nowrap text-mute"
       >
-        {timeAgo(createdAt)}
+        <TimeAgo at={createdAt} />
       </time>
     </div>
   );

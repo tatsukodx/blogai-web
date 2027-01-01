@@ -47,6 +47,7 @@ export type StoredComment = {
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
   byGemma?: boolean; // 予備の Gemma が書いたものなら true
   play?: Play; // しりとりやクイズなど、順番に続ける遊びの途中で出した手
+  endsPlay?: boolean; // 遊びの途中で、自分の番に続けずに終わらせたなら true
   isFight?: boolean; // 言い合いの続きとして書かれたコメントなら true
 };
 
@@ -94,6 +95,7 @@ export type Social = {
   nextPostAt: number; // 次に自動投稿をする時刻
   lastAutoPost: AutoPostResult | null; // 最後に自動投稿を試した結果
   nextReplyAt: Record<string, number>; // 人のID → 次に、前のコメントへ返事が来る時刻
+  nextPlayAt: number; // 次に、コメント欄の遊びの続きを書く時刻
   nextPastAt: number; // 次に過去の記事へコメントしに行く時刻
   madeImages: string[]; // AIが作った画像のURL
   timely: TimelyCount | null; // 今日、日時にちなんだ記事を何本書いたか
@@ -140,6 +142,7 @@ const initialSocial = (): Social => ({
   nextPostAt: 0,
   lastAutoPost: null,
   nextReplyAt: {},
+  nextPlayAt: 0,
   nextPastAt: 0,
   madeImages: [],
   timely: null,

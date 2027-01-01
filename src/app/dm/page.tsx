@@ -10,7 +10,7 @@ import type { Quote } from "@/app/_types/Post";
 import type { DmList, Message } from "@/app/_types/User";
 import { apiFetch } from "@/app/_utils/apiClient";
 import { quoteApi } from "@/app/_utils/quoteQuery";
-import { timeAgo } from "@/app/_utils/timeAgo";
+import TimeAgo from "@/app/_components/TimeAgo";
 import { useApi } from "@/app/_utils/useApi";
 
 // 文字のないメッセージの代わりに出す文
@@ -82,7 +82,7 @@ const DmPage: React.FC = () => {
                   <span className="truncate font-bold">{user.name}</span>
                   {last && (
                     <span className="text-sm whitespace-nowrap text-mute">
-                      {timeAgo(last.createdAt)}
+                      <TimeAgo at={last.createdAt} />
                     </span>
                   )}
                 </span>
