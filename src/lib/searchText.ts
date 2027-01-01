@@ -12,6 +12,12 @@ export const searchLimit = 50; // 探す言葉の長さ
 export const toWords = (text: string): string[] =>
   text.slice(0, searchLimit).split(/\s+/).filter(Boolean).slice(0, 5);
 
+// 空白で区切った言葉が、全部入っているかを調べる
+export const isMatch = (query: string, texts: string[]): boolean => {
+  const target = searchText(texts.join("\n"));
+  return toWords(query).every((word) => target.includes(searchText(word)));
+};
+
 const shift = (text: string, from: RegExp, by: number) =>
   text.replace(from, (c) => String.fromCharCode(c.charCodeAt(0) + by));
 

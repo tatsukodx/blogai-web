@@ -2,39 +2,18 @@
 import { cn } from "cn";
 import Avatar, { colorClass } from "@/app/_components/Avatar";
 import { subButton } from "@/app/_components/styles";
-import { userColors, type UserColor, type UserIcon } from "@/app/_types/User";
+import {
+  iconGroups,
+  iconLabels,
+  userColors,
+  type UserColor,
+  type UserIcon,
+} from "@/app/_types/User";
 import { resizeToSquare } from "@/app/_utils/resizeToSquare";
 
-const iconLabels: Record<UserIcon | "owner" | "unknown", string> = {
-  unknown: "人",
-  owner: "最初の画像",
-  seedling: "芽",
-  hammer: "金づち",
-  cat: "猫",
-  pen: "ペン",
-  moon: "月",
-  flask: "フラスコ",
-  bolt: "いなずま",
-  mug: "マグカップ",
-  dog: "犬",
-  music: "音楽",
-  palette: "パレット",
-  gamepad: "ゲーム",
-  book: "本",
-  utensils: "食事",
-  star: "星",
-  ghost: "おばけ",
-};
-const colorLabels: Record<UserColor, string> = {
-  emerald: "緑",
-  orange: "オレンジ",
-  amber: "黄",
-  slate: "灰",
-  sky: "水色",
-  indigo: "藍",
-  pink: "ピンク",
-  stone: "ベージュ",
-};
+const extraLabels = { unknown: "人", owner: "最初の画像" };
+
+const labels = { ...iconLabels, ...extraLabels };
 
 type Look<Icon> = { icon: Icon; color: UserColor; image: string | null };
 
@@ -61,6 +40,15 @@ const IconFields = <Icon extends UserIcon | "owner" | "unknown">(
       onError("この画像は読み込めませんでした。別の画像を選んでください。");
     }
   };
+
+  const groups = [
+    // 「最初の画像」など、自分のプロフィールだけで選べるもの
+    { name: "はじめのアイコン", icons: icons.filter((i) => i in extraLabels) },
+    ...Object.entries(iconGroups).map(([name, group]) => ({
+      name,
+      icons: icons.filter((i) => i in group),
+    })),
+  ].filter((group) => group.icons.length > 0);
 
   return (
     <>
@@ -91,23 +79,31 @@ const IconFields = <Icon extends UserIcon | "owner" | "unknown">(
             </button>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {icons.map((icon) => (
-            <button
-              key={icon}
-              type="button"
-              aria-label={iconLabels[icon]}
-              aria-pressed={!value.image && value.icon === icon}
-              onClick={() => onChange({ icon, image: null })}
-              className={cn(
-                "cursor-pointer rounded-full ring-offset-2 ring-offset-ink",
-                !value.image && value.icon === icon
-                  ? "ring-2 ring-accent"
-                  : "opacity-60 hover:opacity-100",
-              )}
-            >
-              <Avatar icon={icon} color={value.color} />
-            </button>
+        <div className="max-h-80 space-y-4 overflow-y-auto rounded-2xl border border-line p-3">
+          {groups.map(({ name, icons }) => (
+            <div key={name} role="group" aria-label={name}>
+              <p className="mb-2 text-sm text-mute">{name}</p>
+              <div className="flex flex-wrap gap-2">
+                {icons.map((icon) => (
+                  <button
+                    key={icon}
+                    type="button"
+                    aria-label={labels[icon]}
+                    title={labels[icon]}
+                    aria-pressed={!value.image && value.icon === icon}
+                    onClick={() => onChange({ icon, image: null })}
+                    className={cn(
+                      "cursor-pointer rounded-full ring-offset-2 ring-offset-ink",
+                      !value.image && value.icon === icon
+                        ? "ring-2 ring-accent"
+                        : "opacity-60 hover:opacity-100",
+                    )}
+                  >
+                    <Avatar icon={icon} color={value.color} />
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </fieldset>
@@ -119,11 +115,12 @@ const IconFields = <Icon extends UserIcon | "owner" | "unknown">(
             <button
               key={color}
               type="button"
-              aria-label={colorLabels[color]}
+              aria-label={userColors[color]}
+              title={userColors[color]}
               aria-pressed={value.color === color}
               onClick={() => onChange({ color })}
               className={cn(
-                "size-8 cursor-pointer rounded-full ring-offset-2 ring-offset-ink",
+                "size-8 cursor-pointer rounded-full border border-white/20 ring-offset-2 ring-offset-ink",
                 colorClass[color],
                 value.color === color && "ring-2 ring-accent",
               )}

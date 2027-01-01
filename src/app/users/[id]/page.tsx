@@ -18,6 +18,7 @@ import type {
 } from "@/app/_types/User";
 import { apiFetch, toMessage } from "@/app/_utils/apiClient";
 import { groupHref } from "@/lib/groups";
+import { byName } from "@/lib/byName";
 import { profileHref } from "@/lib/mentions";
 import { activityEvent, useApi } from "@/app/_utils/useApi";
 
@@ -36,33 +37,37 @@ const Page: React.FC = () => {
   if (!user) return <ErrorMessage message="ユーザーが見つかりませんでした" />;
 
   // 関係のある相手の、名前とアイコン
-  const relations = user.relations.flatMap(
-    ({
-      userId,
-      label,
-    }): {
-      person: Pick<Author, "name" | "icon" | "color" | "image">;
-      href: string;
-      label: string;
-    }[] => {
-      if (userId === "owner") {
-        return [
-          {
-            person: profile ?? {
-              name: "管理人",
-              icon: "owner",
-              color: "amber",
-              image: null,
+  const relations = user.relations
+    .flatMap(
+      ({
+        userId,
+        label,
+      }): {
+        person: Pick<Author, "name" | "icon" | "color" | "image">;
+        href: string;
+        label: string;
+      }[] => {
+        if (userId === "owner") {
+          return [
+            {
+              person: profile ?? {
+                name: "管理人",
+                icon: "owner",
+                color: "amber",
+                image: null,
+              },
+              href: "/about",
+              label,
             },
-            href: "/about",
-            label,
-          },
-        ];
-      }
-      const person = [...users, ...(guests ?? [])].find((u) => u.id === userId);
-      return person ? [{ person, href: profileHref(userId), label }] : [];
-    },
-  );
+          ];
+        }
+        const person = [...users, ...(guests ?? [])].find(
+          (u) => u.id === userId,
+        );
+        return person ? [{ person, href: profileHref(userId), label }] : [];
+      },
+    )
+    .sort((a, b) => byName(a.person, b.person));
 
   const askPost = async () => {
     setIsWriting(true);

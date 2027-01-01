@@ -1,7 +1,8 @@
 "use client";
 import type { GuestProfile, Profile, UserWithCount } from "@/app/_types/User";
 import { useApi } from "@/app/_utils/useApi";
-import { searchText, toWords } from "@/lib/searchText";
+import { byName } from "@/lib/byName";
+import { isMatch, toWords } from "@/lib/searchText";
 
 export type Person = {
   id: string; // 管理人は "owner"
@@ -14,7 +15,7 @@ export type Person = {
 };
 
 // 管理人・友達・AIユーザーから、名前・所属・自己紹介・好きなもので探す
-// 名前に入っている人を先に出す。読み込み中は null
+// 名前順で、名前に入っている人を先に出す。読み込み中は null
 export const usePeople = (query: string) => {
   const { data: users, error } = useApi<UserWithCount[]>("/api/users");
   const { data: guests } = useApi<GuestProfile[]>("/api/guests");
@@ -31,13 +32,12 @@ export const usePeople = (query: string) => {
       topic: u.topic,
     })),
   ];
-  const words = toWords(query).map(searchText);
-  const has = (text: string) => (word: string) =>
-    searchText(text).includes(word);
+  all.sort((a, b) => byName(a.user, b.user));
   const found = all.filter(({ user, note, topic }) =>
-    words.every(has([user.name, note, user.bio, topic].join("\n"))),
+    isMatch(query, [user.name, note, user.bio, topic]),
   );
-  const isNamed = (p: Person) => words.some(has(p.user.name));
+  const isNamed = (p: Person) =>
+    toWords(query).some((word) => isMatch(word, [p.user.name]));
   return {
     people: [...found.filter(isNamed), ...found.filter((p) => !isNamed(p))],
     error,

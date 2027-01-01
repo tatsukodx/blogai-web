@@ -1,15 +1,16 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { cn } from "cn";
 import Avatar from "@/app/_components/Avatar";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { ErrorMessage, Loading } from "@/app/_components/Status";
-import { primaryButton } from "@/app/_components/styles";
+import { primaryButton, textInput } from "@/app/_components/styles";
 import type { GuestProfile, UserWithCount } from "@/app/_types/User";
-import { groupHref, groupNames } from "@/lib/groups";
+import { groupNames } from "@/lib/groups";
 import { profileHref } from "@/lib/mentions";
+import { isMatch, searchLimit } from "@/lib/searchText";
 import { useApi } from "@/app/_utils/useApi";
 
 const Users: React.FC = () => {
@@ -17,11 +18,38 @@ const Users: React.FC = () => {
   const { data: guests } = useApi<GuestProfile[]>("/api/guests", true);
 
   const isOwner = useIsOwner();
-  const group = useSearchParams().get("group") ?? ""; // 空文字は「すべて」
+  const params = useSearchParams();
+  const group = params.get("group") ?? ""; // 空文字は「すべて」
   const groups = groupNames(users ?? []);
-  const shownUsers = group
-    ? users?.filter((u) => u.groups.includes(group))
-    : users;
+  const saved = params.get("q") ?? "";
+  const [query, setQuery] = useState(saved);
+  const word = query.trim();
+  const shownUsers = users?.filter(
+    (u) =>
+      (!group || u.groups.includes(group)) &&
+      isMatch(word, [u.name, ...u.groups, u.bio, u.topic]),
+  );
+  const shownGuests = group
+    ? []
+    : (guests ?? []).filter((g) => isMatch(word, [g.name, g.bio]));
+
+  const hrefOf = (name: string) => {
+    const search = new URLSearchParams({
+      ...(name && { group: name }),
+      ...(word && { q: word }),
+    }).toString();
+    return search ? `/users?${search}` : "/users";
+  };
+  // 探している言葉を URL に残す。ユーザーの画面から戻っても、続きから見られる
+  const href = hrefOf(group);
+  useEffect(() => {
+    if (word === saved) return;
+    const timer = setTimeout(
+      () => window.history.replaceState(null, "", href),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [word, saved, href]);
 
   return (
     <main>
@@ -32,12 +60,23 @@ const Users: React.FC = () => {
         </Link>
       </div>
 
+      <input
+        type="search"
+        aria-label="ユーザーを探す"
+        placeholder="名前・所属・好きなもので探す"
+        value={query}
+        maxLength={searchLimit}
+        enterKeyHint="search"
+        onChange={(e) => setQuery(e.target.value)}
+        className={cn(textInput, "mb-3")}
+      />
+
       {groups.length > 0 && (
         <nav aria-label="所属で絞り込む" className="mb-4 flex flex-wrap gap-2">
           {["", ...groups].map((name) => (
             <Link
               key={name}
-              href={name ? groupHref(name) : "/users"}
+              href={hrefOf(name)}
               replace
               scroll={false}
               aria-current={name === group ? "true" : undefined}
@@ -64,8 +103,12 @@ const Users: React.FC = () => {
 
       <ErrorMessage message={error} />
       {!users && !error && <Loading />}
-      {shownUsers?.length === 0 && (
-        <p className="text-mute">ユーザーがいません。</p>
+      {shownUsers?.length === 0 && shownGuests.length === 0 && (
+        <p className="text-mute">
+          {word
+            ? `「${word}」に合うユーザーは見つかりませんでした。`
+            : "ユーザーがいません。"}
+        </p>
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
         {shownUsers?.map((user) => (
@@ -102,11 +145,11 @@ const Users: React.FC = () => {
         ))}
       </ul>
 
-      {!group && !!guests?.length && (
+      {shownGuests.length > 0 && (
         <>
           <h2 className="mt-8 mb-3 text-lg font-bold">友達</h2>
           <ul className="grid gap-3 sm:grid-cols-2">
-            {guests.map((guest) => (
+            {shownGuests.map((guest) => (
               <li key={guest.id}>
                 <Link
                   href={profileHref(guest.id)}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { GuestProfile } from "@/app/_types/User";
 import { errorResponse } from "@/lib/apiError";
 import { getSession, viewerIdOf } from "@/lib/auth";
+import { byName } from "@/lib/byName";
 import { ensureGuest } from "@/lib/guests";
 import { readSocial } from "@/lib/social";
 
@@ -21,7 +22,7 @@ export const GET = async () => {
         return { ...guest, id, canEdit, ...(canEdit && { code }) };
       },
     );
-    return NextResponse.json(result);
+    return NextResponse.json(result.sort(byName));
   } catch (e) {
     console.error(e);
     return errorResponse("友達の取得に失敗しました", 500);

@@ -3,6 +3,11 @@ import { denyUnlessCanEditUser, getViewerId } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { deleteAvatar, saveAvatar } from "@/lib/avatar";
 import { toClientUser } from "@/lib/clientUser";
+import {
+  applyBackRelations,
+  checkBackRelations,
+  parseBackRelations,
+} from "@/lib/backRelations";
 import { removeDmImages } from "@/lib/dm";
 import {
   applyGroupChanges,
@@ -24,7 +29,8 @@ export const PUT = async (req: Request, { params }: Context) => {
   const input = parseUserInput(body);
   // 本人の所属は input のほうを使う
   const others = parseGroupChanges(body)?.filter((o) => o.userId !== id);
-  if (!input || !others)
+  const backs = parseBackRelations(body);
+  if (!input || !others || !backs)
     return errorResponse("リクエストの形式が正しくありません", 400);
   const message = validateUser(input);
   if (message) return errorResponse(message, 400);
@@ -33,8 +39,11 @@ export const PUT = async (req: Request, { params }: Context) => {
     const before = await readSocial();
     const current = before.users.find((u) => u.id === id);
     if (!current) return errorResponse("ユーザーが見つかりませんでした", 404);
-    const groupError = checkGroupChanges(before, others, await getViewerId());
-    if (groupError) return errorResponse(groupError, 400);
+    const viewerId = await getViewerId();
+    const othersError =
+      checkGroupChanges(before, others, viewerId) ??
+      checkBackRelations(before, backs, viewerId, id);
+    if (othersError) return errorResponse(othersError, 400);
     const image = await saveAvatar(id, input.image, current.image);
     if (image === undefined) {
       return errorResponse("アイコン画像を読み取れませんでした", 400);
@@ -54,14 +63,14 @@ export const PUT = async (req: Request, { params }: Context) => {
         if (isSameGroup(input, other)) continue;
         other.relations = other.relations.filter((r) => r.userId !== id);
       }
-      return toClientUser(
-        (social.users[index] = {
-          ...input,
-          id,
-          image,
-          createdBy: social.users[index].createdBy,
-        }),
-      );
+      social.users[index] = {
+        ...input,
+        id,
+        image,
+        createdBy: social.users[index].createdBy,
+      };
+      applyBackRelations(social, id, backs);
+      return toClientUser(social.users[index]);
     });
     if (!user) return errorResponse("ユーザーが見つかりませんでした", 404);
     return NextResponse.json(user);

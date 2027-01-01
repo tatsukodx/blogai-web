@@ -40,6 +40,8 @@ const UserForm: React.FC<Props> = (props) => {
   const [input, setInput] = useState(initial);
   // 所属を変えた、ほかのユーザー (ユーザーのID → 新しい所属)
   const [changed, setChanged] = useState<Record<string, string[]>>({});
+  // 相手から見た、この人との関係 (相手のID → 新しい関係)
+  const [backs, setBacks] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const change = (patch: Partial<UserInput>) => {
@@ -62,6 +64,28 @@ const UserForm: React.FC<Props> = (props) => {
     );
     setError(null);
   };
+  // 相手が自分で書いてある関係。自動で付いたものは数えない
+  const savedBack = (id: string) =>
+    saved
+      .find((u) => u.id === id)
+      ?.relations.find((r) => r.userId === userId && !r.auto)?.label ?? "";
+  const back = {
+    myName: input.name.trim() || "この人",
+    labelOf: (id: string) => backs[id] ?? savedBack(id),
+    onChange: (id: string, label: string) => {
+      setBacks((prev) => ({ ...prev, [id]: label }));
+      setError(null);
+    },
+  };
+  // 書いたあとで欄が消えた人 (所属を外した、関係を消したなど) の分は送らない
+  const changedBacks = others.filter((u) => {
+    if (back.labelOf(u.id).trim() === savedBack(u.id)) return false;
+    const relation = input.relations.find((r) => r.userId === u.id);
+    return (
+      isSameGroup(u, input) ||
+      (!!relation && (relation.mutual !== false || !!savedBack(u.id)))
+    );
+  });
   const changedNames = others.filter((u) => changed[u.id]).map((u) => u.name);
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
@@ -76,6 +100,10 @@ const UserForm: React.FC<Props> = (props) => {
         others: Object.entries(changed).map(([id, groups]) => ({
           userId: id,
           groups,
+        })),
+        backs: changedBacks.map(({ id }) => ({
+          userId: id,
+          label: back.labelOf(id),
         })),
       });
     } catch (err) {
@@ -210,6 +238,7 @@ const UserForm: React.FC<Props> = (props) => {
           onChangeOther={changeOther}
           groups={input.groups}
           relations={input.relations}
+          back={back}
           onChange={change}
         />
       </section>
@@ -228,6 +257,8 @@ const UserForm: React.FC<Props> = (props) => {
             .map((u) => u.id)}
           guests={guests ?? []}
           relations={input.relations}
+          back={back}
+          userId={userId}
           onChange={(relations) => change({ relations })}
         />
       </details>
@@ -235,6 +266,12 @@ const UserForm: React.FC<Props> = (props) => {
       {changedNames.length > 0 && (
         <p className="rounded-xl border border-accent/40 px-3 py-2 text-sm">
           保存すると、{changedNames.join("、")}の所属も変わります。
+        </p>
+      )}
+      {changedBacks.length > 0 && (
+        <p className="rounded-xl border border-accent/40 px-3 py-2 text-sm">
+          保存すると、{changedBacks.map((u) => u.name).join("、")}
+          から見た関係も変わります。
         </p>
       )}
       <ErrorMessage message={error} />

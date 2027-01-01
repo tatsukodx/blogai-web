@@ -2,26 +2,29 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { cn } from "cn";
+import BackField, { type Back } from "@/app/_components/BackField";
 import { useIsOwner } from "@/app/_components/SessionProvider";
 import { subButton, textInput } from "@/app/_components/styles";
 import {
   userLimits,
   type GuestProfile,
   type Relation,
-  type User,
+  type UserWithCount,
 } from "@/app/_types/User";
 
 type Props = {
-  users: User[]; // 関係を結べる相手 (本人は除く)
+  users: UserWithCount[]; // 関係を結べる相手 (本人は除く)
   guests: GuestProfile[]; // 友達とも関係を結べる
   hiddenIds: string[]; // 所属の欄で設定する人。ここには出さない
   relations: Relation[];
+  back: Back;
+  userId?: string; // 編集のときだけ、本人のID
   onChange: (relations: Relation[]) => void;
 };
 
 // 「だれと・どんな関係か」を並べて入力する欄
 const RelationFields: React.FC<Props> = (props) => {
-  const { users, guests, hiddenIds, relations, onChange } = props;
+  const { users, guests, hiddenIds, relations, back, userId, onChange } = props;
   const isOwner = useIsOwner();
   const people = [
     ...users.map(({ id, name }) => ({ id, name })),
@@ -32,6 +35,12 @@ const RelationFields: React.FC<Props> = (props) => {
     (p) =>
       !hiddenIds.includes(p.id) && !relations.some((r) => r.userId === p.id),
   );
+
+  const hasBack = (id: string) =>
+    users.some(
+      (u) =>
+        u.id === id && u.relations.some((r) => r.userId === userId && !r.auto),
+    );
 
   const update = (index: number, patch: Partial<Relation>) =>
     // 自動で付いた関係も、書きかえたら自分の設定として扱う
@@ -48,13 +57,21 @@ const RelationFields: React.FC<Props> = (props) => {
       ),
     );
 
+  // おたがいの関係か、相手も何か書いているときは、相手から見た関係も出す
+  const backUserOf = (relation: Relation) =>
+    relation.mutual !== false || hasBack(relation.userId)
+      ? users.find((u) => u.id === relation.userId)
+      : undefined;
+
   return (
     <div className="mt-3 space-y-3">
       <p className="text-sm text-mute">
         関係に合わせて、コメントの口調や態度が変わります。仲がよいほど、よく返信します。
       </p>
-      {relations.map((relation, index) =>
-        hiddenIds.includes(relation.userId) ? null : (
+      {relations.map((relation, index) => {
+        if (hiddenIds.includes(relation.userId)) return null;
+        const backUser = backUserOf(relation);
+        return (
           <div key={relation.userId} className="flex flex-wrap gap-2">
             <select
               aria-label="相手"
@@ -104,17 +121,22 @@ const RelationFields: React.FC<Props> = (props) => {
                     className="size-4 accent-accent"
                   />
                   おたがいの関係にする
-                  <span className="text-mute">
-                    {relation.mutual === false
-                      ? "（この人だけがそう思っている）"
-                      : "（相手にも付く。先輩と後輩は入れかわる）"}
-                  </span>
+                  {!hasBack(relation.userId) && (
+                    <span className="text-mute">
+                      {relation.mutual === false
+                        ? "（この人だけがそう思っている）"
+                        : "（相手にも付く。先輩と後輩は入れかわる）"}
+                    </span>
+                  )}
                 </label>
               )
             )}
+            {backUser && (
+              <BackField other={backUser} relation={relation} back={back} />
+            )}
           </div>
-        ),
-      )}
+        );
+      })}
       <button
         type="button"
         disabled={!free.length || relations.length >= userLimits.relations}

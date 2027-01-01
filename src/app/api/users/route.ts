@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { userLimits, type User, type UserWithCount } from "@/app/_types/User";
 import { canEditUser, getSession, getViewerId, viewerIdOf } from "@/lib/auth";
 import { errorResponse, readJson } from "@/lib/apiError";
+import {
+  applyBackRelations,
+  checkBackRelations,
+  parseBackRelations,
+} from "@/lib/backRelations";
+import { byName } from "@/lib/byName";
 import { toClientUser } from "@/lib/clientUser";
 import { saveAvatar } from "@/lib/avatar";
 import {
@@ -14,7 +20,7 @@ import { parseUserInput, validateUser } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
-// [GET] /api/users ユーザーの一覧
+// [GET] /api/users ユーザーの一覧 (名前順)
 export const GET = async () => {
   try {
     const { users, authors } = await readSocial();
@@ -33,7 +39,7 @@ export const GET = async () => {
       }),
       postCount: authorIds.filter((id) => id === user.id).length,
     }));
-    return NextResponse.json(result);
+    return NextResponse.json(result.sort(byName));
   } catch (e) {
     console.error(e);
     return errorResponse("ユーザーの取得に失敗しました", 500);
@@ -49,14 +55,18 @@ export const POST = async (req: Request) => {
   const body = await readJson(req);
   const input = parseUserInput(body);
   const others = parseGroupChanges(body);
-  if (!input || !others)
+  const backs = parseBackRelations(body);
+  if (!input || !others || !backs)
     return errorResponse("リクエストの形式が正しくありません", 400);
   const message = validateUser(input);
   if (message) return errorResponse(message, 400);
 
   try {
-    // 所属を変えられないなら、画像を保存する前に断る
-    const early = checkGroupChanges(await readSocial(), others, viewerId);
+    // ほかの人の所属や関係を変えられないなら、画像を保存する前に断る
+    const before = await readSocial();
+    const early =
+      checkGroupChanges(before, others, viewerId) ??
+      checkBackRelations(before, backs, viewerId);
     if (early) return errorResponse(early, 400);
     const id = crypto.randomUUID();
     const image = await saveAvatar(id, input.image, null);
@@ -72,6 +82,7 @@ export const POST = async (req: Request) => {
         ...(!isOwner && { createdBy: viewerId }),
       };
       social.users.push(user);
+      applyBackRelations(social, id, backs);
       return toClientUser(user);
     });
     return NextResponse.json(added);

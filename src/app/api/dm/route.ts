@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import type { DmList } from "@/app/_types/User";
 import { errorResponse, readJson } from "@/lib/apiError";
 import { getViewerId } from "@/lib/auth";
+import { byName } from "@/lib/byName";
 import { getChat, isUnread } from "@/lib/dm";
 import { readSocial, toAuthor, updateSocial } from "@/lib/social";
 
 export const dynamic = "force-dynamic";
 
-// [GET] /api/dm 自分のDMの一覧。やりとりが新しい順で、まだ話していない人は後ろ
+// [GET] /api/dm 自分のDMの一覧。やりとりが新しい順で、まだ話していない人は後ろに名前順
 export const GET = async () => {
   try {
     const viewerId = await getViewerId();
@@ -21,8 +22,10 @@ export const GET = async () => {
           isUnread: isUnread(chat),
         };
       })
-      .sort((a, b) =>
-        (b.last?.createdAt ?? "").localeCompare(a.last?.createdAt ?? ""),
+      .sort(
+        (a, b) =>
+          (b.last?.createdAt ?? "").localeCompare(a.last?.createdAt ?? "") ||
+          byName(a.user, b.user),
       );
     return NextResponse.json({
       canReceive: !social.dmOff.includes(viewerId),

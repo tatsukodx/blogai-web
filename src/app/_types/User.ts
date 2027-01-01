@@ -1,38 +1,8 @@
 import type { Quote } from "./Post";
+import type { UserColor, UserIcon } from "./UserLook";
 import type { ReactionView, StickerView } from "./Sticker";
-// ブログに記事やコメントを書く「AIユーザー」
-export const userIcons = [
-  "seedling",
-  "hammer",
-  "cat",
-  "pen",
-  "moon",
-  "flask",
-  "bolt",
-  "mug",
-  "dog",
-  "music",
-  "palette",
-  "gamepad",
-  "book",
-  "utensils",
-  "star",
-  "ghost",
-] as const;
-export type UserIcon = (typeof userIcons)[number];
 
-// 色の名前と、カバー画像に使うカラーコード
-export const userColors = {
-  emerald: "34d399",
-  orange: "fb923c",
-  amber: "fcd34d",
-  slate: "94a3b8",
-  sky: "38bdf8",
-  indigo: "818cf8",
-  pink: "f472b6",
-  stone: "d6d3d1",
-} as const;
-export type UserColor = keyof typeof userColors;
+export * from "./UserLook";
 
 // ほかのユーザーとの関係。userId が "owner" なら管理人、"guest:ID" なら友達との関係
 export type Relation = {
@@ -66,8 +36,13 @@ export type UserInput = {
 
 // 編集画面から、ほかのユーザーの所属も一緒に変えるときの1人分
 export type GroupChange = { userId: string; groups: string[] };
+// 編集画面から一緒に変える、相手から見た本人との関係。空なら消す
+export type BackRelation = { userId: string; label: string };
 // 追加や編集のときに API へ送る形
-export type UserRequest = UserInput & { others: GroupChange[] };
+export type UserRequest = UserInput & {
+  others: GroupChange[];
+  backs: BackRelation[];
+};
 
 export type User = UserInput & {
   id: string;

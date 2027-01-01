@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { cn } from "cn";
 import Avatar from "@/app/_components/Avatar";
+import BackField, { type Back } from "@/app/_components/BackField";
 import { subButton, textInput } from "@/app/_components/styles";
 import {
   userLimits,
@@ -16,6 +17,7 @@ type Props = {
   onChangeOther: (userId: string, groups: string[]) => void;
   groups: string[];
   relations: Relation[];
+  back: Back;
   onChange: (patch: { groups?: string[]; relations?: Relation[] }) => void;
 };
 
@@ -69,8 +71,15 @@ const MemberButtons: React.FC<
 
 // 所属を選び、同じ所属の人それぞれへの接し方を書く欄
 const GroupFields: React.FC<Props> = (props) => {
-  const { users, savedNames, onChangeOther, groups, relations, onChange } =
-    props;
+  const {
+    users,
+    savedNames,
+    onChangeOther,
+    groups,
+    relations,
+    back,
+    onChange,
+  } = props;
   const [newName, setNewName] = useState("");
   const names = [...new Set([...savedNames, ...groupNames(users), ...groups])];
   const otherNames = names.filter((name) => !groups.includes(name));
@@ -186,38 +195,41 @@ const GroupFields: React.FC<Props> = (props) => {
             />
             {shown.length > 0 && (
               <p className="mt-4 text-sm text-mute">
-                仲間への接し方や呼び方を書けます。空なら「同じ所属の仲間」としてだけ扱います。
+                仲間への接し方や呼び方を、両方の側から書けます。空なら「同じ所属の仲間」としてだけ扱います。
               </p>
             )}
             {shown.map((user) => {
               const relation = relations.find((r) => r.userId === user.id);
               return (
-                <label key={user.id} className="mt-3 block">
-                  <span className="mb-1 flex items-center gap-1 text-sm font-bold">
-                    <span className="-my-2 -ml-1.5 scale-70">
-                      <Avatar
-                        icon={user.icon}
-                        color={user.color}
-                        image={user.image}
-                      />
-                    </span>
-                    {user.name}
-                    {relation?.auto && (
-                      <span className="ml-1 font-normal text-mute">
-                        （相手の設定から自動）
+                <div key={user.id} className="mt-4 space-y-2">
+                  <label className="block">
+                    <span className="mb-1 flex items-center gap-1 text-sm font-bold">
+                      <span className="-my-2 -ml-1.5 scale-70">
+                        <Avatar
+                          icon={user.icon}
+                          color={user.color}
+                          image={user.image}
+                        />
                       </span>
-                    )}
-                  </span>
-                  <input
-                    type="text"
-                    aria-label={`${user.name}への設定`}
-                    placeholder="例: 後輩。「ちゃん」付けで呼び、よくからかう"
-                    value={relation?.label ?? ""}
-                    maxLength={userLimits.relation}
-                    onChange={(e) => setLabel(user.id, e.target.value)}
-                    className={textInput}
-                  />
-                </label>
+                      {back.myName} → {user.name}
+                      {relation?.auto && (
+                        <span className="ml-1 font-normal text-mute">
+                          （相手の設定から自動）
+                        </span>
+                      )}
+                    </span>
+                    <input
+                      type="text"
+                      aria-label={`${user.name}への設定`}
+                      placeholder="例: 後輩。「ちゃん」付けで呼び、よくからかう"
+                      value={relation?.label ?? ""}
+                      maxLength={userLimits.relation}
+                      onChange={(e) => setLabel(user.id, e.target.value)}
+                      className={textInput}
+                    />
+                  </label>
+                  <BackField other={user} relation={relation} back={back} />
+                </div>
               );
             })}
           </section>
