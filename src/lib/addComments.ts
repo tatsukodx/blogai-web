@@ -12,6 +12,8 @@ import {
   writeFight,
   writeReplies,
 } from "@/lib/aiWriter";
+import type { User } from "@/app/_types/User";
+import { lastPlay, mentionsPlay, pickJoiner, playParents } from "@/lib/play";
 import { asPostImages, commentText } from "@/lib/commentText";
 import { toPostDm } from "@/lib/dmQuote";
 import { comesWhenCalled } from "@/lib/appear";
@@ -26,6 +28,7 @@ import {
   quotedTalkLines,
   quoteOf,
   talkLines,
+  threadOf,
 } from "@/lib/quotes";
 import { isSecret } from "@/lib/secret";
 import {
@@ -34,6 +37,7 @@ import {
   toAuthor,
   updateSocial,
   type Social,
+  type StoredComment,
 } from "@/lib/social";
 import { tidyImages } from "@/lib/tidyImages";
 import { refillTopics } from "@/lib/topicStock";
@@ -112,6 +116,42 @@ const fansOf = async (
   }
 };
 
+const readerJoinRate = 0.7; // 記事を読みに来た人が、続いている遊びに加わる割合
+const freshTime = 24 * 60 * 60 * 1000; // これより前に止まった遊びには、加わらない
+
+// 住人が出した最後の手に続けて、遊びに加わる。失敗しても、ほかには影響しない
+export const joinPlay = async (
+  postId: string,
+  lastId: string,
+  users: User[],
+  quiet?: Quiet,
+): Promise<void> => {
+  try {
+    const social = await readSocial();
+    const list = social.comments[postId] ?? [];
+    const last = list.find((c) => c.id === lastId);
+    // もうだれかが続けていたら、列が分かれるので加わらない
+    const isOpen = (comments: StoredComment[]) =>
+      comments.some((c) => c.id === lastId) &&
+      !comments.some((c) => c.replyTo === lastId);
+    if (!last || !isOpen(list)) return;
+    if (Date.now() - Date.parse(last.createdAt) > freshTime) return;
+    const post = await findPost(postId);
+    const added = await writeReplies(post, last, users, social, true);
+    // 遊んでいた人間にも、知らせが届くようにする
+    const human = threadOf(social, postId, lastId).findLast(
+      (c) => !social.users.some((u) => u.id === c.userId),
+    );
+    if (human && added[0]) added[0].alsoTo = [human.id];
+    await updateSocial((latest) => {
+      const now = latest.comments[postId] ?? [];
+      if (isOpen(now)) latest.comments[postId] = [...now, ...added];
+    }, quiet);
+  } catch (e) {
+    console.warn("遊びへの参加:", e instanceof Error ? e.message : e);
+  }
+};
+
 const run = async (
   postId: string,
   count: number,
@@ -135,12 +175,18 @@ const run = async (
     fans,
     isPast,
   );
-  return updateSocial((latest) => {
+  const saved = await updateSocial((latest) => {
     latest.comments[postId] = [...(latest.comments[postId] ?? []), ...added];
     // コメントした人は、記事にも自分で選んだステッカーを付ける (人数は保存するときにそろう)
     latest.reactions[postId] = { ...reactions, ...latest.reactions[postId] };
     return latest;
   });
+  // コメント欄で遊びが続いていれば、読みに来た人のうち1人が加わることがある
+  const last = saved.comments[postId].findLast((c) => c.play);
+  if (!last || Math.random() >= readerJoinRate) return saved;
+  const reader = pickJoiner(saved, postId, last, [], readers);
+  if (reader) await joinPlay(postId, last.id, [reader]);
+  return readSocial();
 };
 
 // ユーザーたちにコメントを書いてもらい、保存する
@@ -242,12 +288,21 @@ const answerCalls = async (
   const calls = findCalls(await readSocial(), postId, since).slice(0, 2);
   for (const { comment, users } of calls) {
     try {
-      const added = await writeReplies(
-        await findPost(postId),
-        comment,
-        users,
-        await readSocial(),
-      );
+      // 遊びに呼ばれたのなら、呼んだコメントではなく、いちばん新しい手に続ける
+      const social = await readSocial();
+      const post = await findPost(postId);
+      const thread = threadOf(social, postId, comment.id);
+      const last =
+        lastPlay(social, postId, comment.id) ??
+        (mentionsPlay([post.title, post.content, ...thread.map((c) => c.text)])
+          ? thread.at(-1)
+          : undefined);
+      if (last) {
+        const called = users.filter((u) => u.id !== last.userId);
+        if (called.length > 0) await joinPlay(postId, last.id, called, quiet);
+        continue;
+      }
+      const added = await writeReplies(post, comment, users, social);
       await updateSocial((latest) => {
         const list = latest.comments[postId] ?? [];
         if (!list.some((c) => c.id === comment.id)) return; // 消されていた
@@ -383,8 +438,17 @@ export const addReplies = async (
   const responders = pickResponders(social, postId, comment);
   if (responders.length === 0) return social;
   const added = await writeReplies(post, comment, responders, social);
+  // 返信ボタンを押さずに遊びを続けたときは、同じ列につなぐ
+  const continued =
+    !comment.replyTo && added.some((c) => c.play)
+      ? playParents(social, postId, comment)[0]
+      : undefined;
   return updateSocial((latest) => {
     const list = latest.comments[postId] ?? [];
+    const mine = list.find((c) => c.id === commentId);
+    if (mine && continued && list.some((c) => c.id === continued.id)) {
+      mine.replyTo = continued.id;
+    }
     // 書いている間に元のコメントが消されていたら、返事も載せない
     if (list.some((c) => c.id === commentId)) {
       latest.comments[postId] = [...list, ...added];

@@ -23,6 +23,14 @@ import { syncRelations } from "@/lib/relations";
 
 // 「書いた人・いいね・コメント」などは、1つの JSON にまとめて AppState に保存する
 
+// 遊びの1手。次の人がつなげたり、同じ言葉を防いだりするために覚えておく
+export type Play = {
+  game: string; // 遊びの名前
+  move: string; // 出した手
+  reading: string; // その読みがな
+  heard?: string; // 人間の手に続けたときの、その人の言葉の読みがな
+};
+
 export type StoredComment = {
   id: string;
   userId: string; // AIユーザーのID、"owner"、または友達の "guest:ID"
@@ -38,6 +46,7 @@ export type StoredComment = {
   alsoTo?: string[]; // 何人かにまとめて返信したときの、2人目からのコメントのID
   isHeated?: boolean; // 言い合いになりそうなコメントなら true
   byGemma?: boolean; // 予備の Gemma が書いたものなら true
+  play?: Play; // しりとりやクイズなど、順番に続ける遊びの途中で出した手
   isFight?: boolean; // 言い合いの続きとして書かれたコメントなら true
 };
 
