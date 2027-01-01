@@ -187,7 +187,7 @@ export const pickJoiner = (
 
 const toHiragana = (text: string) =>
   text.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-const toReading = (text: string) =>
+export const toReading = (text: string) =>
   toHiragana(text.normalize("NFKC")).replace(/[^ぁ-ゖー]/g, "");
 const small = "ぁぃぅぇぉっゃゅょゎ";
 const large = "あいうえおつやゆよわ";
@@ -198,7 +198,7 @@ const plain = (kana: string) =>
     .join("");
 
 // 次の言葉の始まりとして使える文字。「しゅ」で終わったら「ゆ」でも「しゅ」でもよい
-const startsAfter = (reading: string): string[] => {
+export const startsAfter = (reading: string): string[] => {
   const word = toReading(reading).replace(/ー+$/, "");
   const last = word.at(-1);
   if (!last) return [];
@@ -258,9 +258,16 @@ type Players = {
   joiners: string[]; // そのうち、途中から加わる人
   watchers: string[]; // 答えずに見ている人
   used: string[];
+  facts: string[]; // しりとりの判定や、続ける元の言葉
 };
 
-export const playRules = ({ names, joiners, watchers, used }: Players) => [
+export const playRules = ({
+  names,
+  joiners,
+  watchers,
+  used,
+  facts,
+}: Players) => [
   "しりとり・クイズ・なぞなぞ・山手線ゲームなど、順番に続ける遊びに誘われたときや、その途中のときは、感想や相づちだけで終わらせず、必ず自分の番を実行してください。",
   ...(names.length > 1
     ? [
@@ -278,11 +285,12 @@ export const playRules = ({ names, joiners, watchers, used }: Players) => [
       ]
     : []),
   ...fieldRules,
+  ...facts,
   ...(used.length > 0
     ? [`- もう出た言葉（使えません）: ${used.join("、")}`]
     : []),
   "- 相手が自分の手を出さず、応援や感想だけを書いたときは、その前に出ていた手に続けて、遊びを進めてかまいません。そのときの heard には、続ける元の言葉の読みを書きます。",
-  "- 相手がルールをまちがえたり、「ん」で終わったりしたら、その人らしく教えます。",
+  "- しりとりの判定が書かれていれば、必ずそれに従います。自分で負けやまちがいを決めないでください。",
   "- 遊びの名前が話に出ただけで、誘われていなければ、ふつうに返事をします。",
   "- isPlay は、遊びがこのあとも続くときだけ true にします。決着がついたときや、相手がやめたり別の話を始めたりしたときは false です。",
 ];

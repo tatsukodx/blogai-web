@@ -28,6 +28,13 @@ const spareTime = 150_000; // 待ち直しもふくめて、予備に使う時�
 const restUntil = new Map<string, number>();
 const restTime = 10 * 60 * 1000; // 10分
 
+// 1日の分を使い切ったのか、1分あたりの分だけかは、返事の中の名前で分かる
+const restIfUsedUp = (model: string, status: number, detail: string) => {
+  if (status === 429 && /PerDay/i.test(detail)) {
+    restUntil.set(model, Date.now() + restTime);
+  }
+};
+
 export class GeminiError extends Error {
   constructor(
     message: string,
@@ -181,10 +188,7 @@ export const generateJson = async (
     status = response.status;
     detail = await response.text();
     console.warn(`${model}:`, status, detail.slice(0, 300));
-    // 1日の分を使い切ったのか、1分あたりの分だけかは、返事の中の名前で分かる
-    if (status === 429 && /PerDay/i.test(detail)) {
-      restUntil.set(model, Date.now() + restTime);
-    }
+    restIfUsedUp(model, status, detail);
     // 429: 回数の上限 / 404: モデルが無い / 500番台: 混雑や障害 なら、ほかで試す意味がある
     return status === 429 || status === 404 || status >= 500;
   };
@@ -247,4 +251,55 @@ export const generateJson = async (
     );
   }
   throw new GeminiError(`AIから返事をもらえませんでした (${status})`, 502);
+};
+
+const maxChecks = 3000; // 読み直しを頼む、1日の回数の上限
+
+// 書いたものの読み直しを頼む。おまけの仕事なので、待ち直しはせず、だめならすぐにあきらめる
+// 無料の回数が多い予備の Gemma を先に使い、記事やコメントを書くための回数を減らさない
+// isWaiting が true なら、人間を待たせないように、返事の速いモデルだけを使う
+export const checkJson = async (
+  instruction: string,
+  input: string,
+  schema: object,
+  isWaiting: boolean,
+): Promise<unknown> => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new GeminiError("GEMINI_API_KEY がありません", 500);
+  if ((await countUp(`check:${todayInJapan()}`, 24 * 60)) > maxChecks) {
+    throw new GeminiError("今日の読み直しは、もうお休みです", 429);
+  }
+  const order = isWaiting
+    ? [...models.slice(0, 2), spareModels[1]]
+    : [...spareModels, models[0]];
+  const body = (isSpare: boolean) =>
+    JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: `${instruction}\n\n返事は、次の形に合う JSON だけを書いてください。\n${JSON.stringify(schema)}`,
+          },
+        ],
+      },
+      contents: [{ role: "user", parts: [{ text: input }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema,
+        ...(isSpare && { thinkingConfig: { thinkingLevel: "minimal" } }),
+      },
+    });
+  for (const model of order) {
+    if ((restUntil.get(model) ?? 0) > Date.now()) continue;
+    const response = await callModel(
+      model,
+      apiKey,
+      body(spareModels.includes(model)),
+      isWaiting ? 12_000 : 40_000,
+    );
+    if (response.ok) {
+      return readJson((await response.json()) as GeminiResponse);
+    }
+    restIfUsedUp(model, response.status, await response.text());
+  }
+  throw new GeminiError("読み直しを頼めませんでした", 503);
 };

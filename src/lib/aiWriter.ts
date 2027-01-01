@@ -4,7 +4,9 @@ import {
   type QuoteRef,
   type User,
 } from "@/app/_types/User";
+import { checkLines } from "@/lib/checkLines";
 import { commentText } from "@/lib/commentText";
+import { isNewGame, judge, nextRule, verdictRules } from "@/lib/referee";
 import { gemmaMark, generateJson, GeminiError } from "@/lib/gemini";
 import { canMakeImage, makeImage } from "@/lib/makeImage";
 import { activeUsers, comesWhenCalled, hasFight, isActive } from "@/lib/appear";
@@ -82,6 +84,7 @@ const helperRate = 0.6; // 言い合いで、助っ人を @ で呼ぶ割合
 const humanMentionRate = 0.15; // そのうち、人間 (管理人か友達) を呼ぶ割合
 
 export const commonRules = [
+  "1つのせりふは、最後の1文まで、話している本人が言うことだけにします。途中から、相手やほかの人のせりふにしたり、口調を変えたりしないでください。",
   // 鳴き声しか出さない、決まった語尾しか使わない、といった変わった話し方の人のため
   "性格の説明に「話し方の決まり」が書かれている人は、その決まりを、文字数・具体的に書くこと・返事として成り立つことなど、ほかのどの指示よりも優先してください。意味が通らなくなっても、ふつうの話し方に直したり、説明を足したりしません。",
   "既存の作品のキャラクターの場合は口調だけをまね、作中のセリフをそのまま使わないでください。",
@@ -934,7 +937,7 @@ const toPlay = (item: ReplyItem): Play | null => {
 export const writeReplies = async (
   post: PostText,
   comment: StoredComment,
-  users: User[],
+  members: User[],
   social: Social,
   isJoining = false, // 住人が出した手に続けて、遊びに加わるなら true
 ): Promise<StoredComment[]> => {
@@ -975,6 +978,45 @@ export const writeReplies = async (
     : [];
   // まだ返事がないときと、遊びの続きを書くときは、ふつうに答える
   const isLate = since.length > 0 && !isPlaying;
+  // 遊びの相手をするのは、返信された人と呼ばれた人。いなければ、最初の1人
+  const invitedIds = [
+    ...comments
+      .filter((c) => isReplyTo(comment, c.id))
+      .concat(playParents(social, post.id, comment))
+      .map((c) => c.userId),
+    ...findMentions(comment.text, mentionable(social)).map((m) => m.id),
+  ];
+  // 前のしりとりが終わっていれば、そのあとの言葉だけを数える
+  const played = [...talk, comment];
+  const round = played.slice(played.findLastIndex((c) => c.endsPlay) + 1);
+  const isRestart = !isAiWriter && isNewGame(comment.text);
+  const used = isRestart ? [] : usedReadings(round);
+  // しりとりなら、人間の言葉が正しいかどうかを、先に判定しておく
+  const lastHand = isRestart
+    ? undefined
+    : playParents(social, post.id, comment).at(-1)?.play;
+  const previous = lastHand?.reading ?? "";
+  const canJudge =
+    canPlay &&
+    !isJoining &&
+    !isLate &&
+    (lastHand
+      ? isShiritori(lastHand.game)
+      : isShiritori([comment, ...talk].map((c) => c.text).join()));
+  const verdict = canJudge
+    ? await judge(comment.text, previous, used)
+    : undefined;
+  const isStopped = !!verdict && verdict.kind !== "ok";
+  // 負けやまちがいを伝えるのは、2人まで。大勢で責めない
+  const users = isStopped ? members.slice(0, 2) : members;
+  const facts = verdict
+    ? verdictRules(verdict, writer, previous)
+    : isJoining && comment.play && isShiritori(comment.play.game)
+      ? [nextRule(comment.play.move, comment.play.reading)]
+      : // 言葉を出さずに応援などをしたときは、その前の言葉に続けられる
+        verdict === null && lastHand && isShiritori(lastHand.game)
+        ? [nextRule(lastHand.move, previous)]
+        : [];
   // 言い合いで呼ばれた助っ人は、どちらが正しいかを決めてから、反論か仲裁をする
   const isHelper = (user: User) =>
     user.appear === "fight" &&
@@ -1006,20 +1048,10 @@ export const writeReplies = async (
       ? u.name
       : `${u.name}(${i + 1})`,
   );
-  // 遊びの相手をするのは、返信された人と呼ばれた人。いなければ、最初の1人
-  const invitedIds = [
-    ...comments
-      .filter((c) => isReplyTo(comment, c.id))
-      .concat(playParents(social, post.id, comment))
-      .map((c) => c.userId),
-    ...findMentions(comment.text, mentionable(social)).map((m) => m.id),
-  ];
   const isInvited = (user: User) => invitedIds.includes(user.id);
   // 遊びの途中なら、選ばれた人は全員が答える
   const isPlayer = (user: User) =>
     isPlaying || (users.some(isInvited) ? isInvited(user) : user === users[0]);
-  const played = [...talk, comment];
-  const used = usedReadings(played);
   const playerLabels = labels.filter((_, i) => isPlayer(users[i]));
   const helperLabels = labels.filter((_, i) => isHelper(users[i]));
 
@@ -1050,8 +1082,10 @@ export const writeReplies = async (
           "このコメントは、書かれてから少し時間がたっています。書く人たちは、あとから読みに来て返事をします。すでに付いている返事と同じことはくり返さず、別の見方、自分の体験、気になったことなど、新しい話を1つ入れてください。遅れて来たことを、毎回言い訳する必要はありません。",
         ]
       : []),
-    ...(canPlay && !isLate
+    ...(isStopped ? facts : []),
+    ...(canPlay && !isLate && !isStopped
       ? playRules({
+          facts,
           names: playerLabels,
           joiners: isPlaying
             ? labels.filter(
@@ -1164,21 +1198,32 @@ export const writeReplies = async (
     const moves = new Map<User, Play>();
     let mistake: string | null = null;
     let fallback: [User, Play] | null = null;
-    let previous = comment.play?.reading ?? "";
+    let before =
+      comment.play?.reading ??
+      verdict?.reading ??
+      (verdict === null ? previous : "");
     for (const item of items) {
       const user = users[labels.indexOf(String(item?.speaker))];
       const play =
-        canPlay && !isLate && user && isPlayer(user) && !moves.has(user)
+        canPlay &&
+        !isLate &&
+        !isStopped &&
+        user &&
+        isPlayer(user) &&
+        !moves.has(user)
           ? toPlay(item)
           : null;
       if (!play) continue;
       // 人間の言葉の読みは、AIに書いてもらったものを使う
       const heard =
-        moves.size === 0 && !previous && typeof item.heard === "string"
-          ? item.heard.trim().slice(0, 40)
-          : "";
+        moves.size > 0 || comment.play
+          ? ""
+          : (verdict?.reading ??
+            (typeof item.heard === "string"
+              ? item.heard.trim().slice(0, 40)
+              : ""));
       if (isShiritori(play.game)) {
-        mistake = findMistake(play, previous || heard, [
+        mistake = findMistake(play, before || heard, [
           ...used,
           ...usedReadings([...moves.values()].map((p) => ({ play: p }))),
           ...usedReadings([{ play: { ...play, reading: "", heard } }]),
@@ -1190,7 +1235,11 @@ export const writeReplies = async (
         }
       }
       moves.set(user, { ...play, ...(heard && { heard }) });
-      previous = play.reading;
+      before = play.reading;
+    }
+    // 正しい言葉なのに、だれも続けなかったとき
+    if (verdict?.kind === "ok" && moves.size === 0 && !mistake) {
+      mistake = `${writer}の「${verdict.word}」は正しい言葉なのに、だれも続きの言葉を出していません。isPlay を true にして、自分の番を実行してください`;
     }
     return { list, items, moves, mistake, fallback };
   };
@@ -1213,6 +1262,11 @@ export const writeReplies = async (
     const play = moves.get(user);
     // つながらない手は載せない。1人も答えられなかったときだけ、そのまま載せる
     if (mistake && isPlayer(user) && !play && moves.size > 0) return [];
+    // まちがいを教えたときは、前の言葉のまま待つ
+    const waiting =
+      verdict?.kind === "wrong" && lastHand && user === users[0]
+        ? { game: lastHand.game, move: lastHand.move, reading: previous }
+        : undefined;
     const text = play ? withMove(item.text, play) : item.text;
     // 助っ人は、まちがっていると判断した人に反論する。決められなければ、全員に向けた仲裁にする
     const wrong = sides.find((s) => s.label === item?.ruling);
@@ -1235,8 +1289,11 @@ export const writeReplies = async (
         replyTo: replyTo[0],
         ...(replyTo.length > 1 && { alsoTo: replyTo.slice(1) }),
         ...(isHeated && { isHeated: true }),
-        ...(play && { play }),
-        ...(isPlaying && isPlayer(user) && !play && { endsPlay: true }),
+        ...((play ?? waiting) && { play: play ?? waiting }),
+        ...((isPlaying || verdict?.kind === "lost") &&
+          isPlayer(user) &&
+          !play &&
+          verdict?.kind !== "wrong" && { endsPlay: true }),
       },
     ];
   });
@@ -1248,15 +1305,34 @@ export const writeReplies = async (
   chain.forEach((c, i) => {
     if (i > 0) c.replyTo = chain[i - 1].id;
   });
-  if (chain.length > 0) {
-    const others = added.filter((c) => !chain.includes(c));
-    return [...others, ...chain];
-  }
   if (added.length === 0) {
     throw new GeminiError("AIの返事を読み取れませんでした", 502);
   }
-  return added;
+  const others = added.filter((c) => !chain.includes(c));
+  return checkLines([...others, ...chain], users, {
+    social,
+    context: [
+      ...briefLines(post, social),
+      ...(talk.length > 0
+        ? [
+            "これまでのやりとり:",
+            ...talkSoFarLines(social, post.id, talk.slice(-6)),
+          ]
+        : []),
+      `${writer}のコメント: ${commentText(comment, social)}`,
+    ],
+    relations,
+    facts,
+    isWaiting: !isAiWriter && !isOld,
+  });
 };
+
+// 読み直しのときに渡す、記事の短い説明
+const briefLines = (post: PostText, social: Social) => [
+  `記事のタイトル: ${post.title}`,
+  `記事を書いた人: ${nameOf(social, authorIdOf(social, post.id))}`,
+  `記事の本文: ${toPlainText(post.content, social.imageNotes).slice(0, 500)}`,
+];
 
 // プロフィールに出す自己紹介を、本人になりきって書いてもらう
 export const writeBio = async (user: User, social: Social): Promise<string> => {
@@ -2005,7 +2081,7 @@ export const writeComments = async (
       : []),
     ...(call
       ? [
-          `${call.from}は、コメントのあとに、まだここにいない${call.to.name}を呼びます。その呼びかけだけを、${call.from}の call に40文字以内で書いてください。${call.to.name}に意見を聞く、話を振る、巻きこむなど、${call.to.name}本人だけに向けたひとことです。先頭に「@${call.to.name}」が自動で付くので、名前は書きません。`,
+          `${call.from}は、コメントのあとに、まだここにいない${call.to.name}を呼びます。その呼びかけだけを、${call.from}の call に40文字以内で書いてください。${call.to.name}に意見を聞く、話を振る、巻きこむなど、${call.to.name}本人だけに向けたひとことです。先頭に「@${call.to.name}」が自動で付くので、名前は書きません。ほかの人の用事を代わりに頼むのではなく、${call.from}自身が言いたいことを、text と同じ${call.from}の口調（敬語かタメ口か、一人称、語尾）で書きます。`,
           `${call.to.name}は、記事やほかのコメントに出てくる人とは別の人です${call.to.about ? `（${call.to.about}）` : ""}。ほかの人への文句や返事を call に書かないでください。呼ぶのが不自然な流れなら、call は空の文字にします。ほかの人の call も空の文字です。`,
         ]
       : []),
@@ -2173,7 +2249,14 @@ export const writeComments = async (
   if (added.length === 0) {
     throw new GeminiError("AIの返事を読み取れませんでした", 502);
   }
-  return { added, reactions };
+  return {
+    added: await checkLines(added, users, {
+      social,
+      context: briefLines(post, social),
+      relations,
+    }),
+    reactions,
+  };
 };
 
 const maxFightComments = 60; // これ以上コメントのある記事では、言い合いを続けない
@@ -2348,7 +2431,14 @@ export const writeFight = async (
       isFight: true,
     });
   }
-  return added;
+  return checkLines(added, speakers, {
+    social,
+    context: [
+      ...briefLines(post, social),
+      `言い合いのきっかけ: ${attackerName}から${targetName}へ「${commentText(start, social)}」`,
+    ],
+    relations,
+  });
 };
 
 const chatRate = 0.85; // 人間のコメントに返事をしたあと、会話が続く割合
@@ -2504,7 +2594,14 @@ export const writeChat = async (
         target.userId !== comment.userId && { isHeated: true }),
     });
   }
-  return added;
+  return checkLines(added, speakers, {
+    social,
+    context: [
+      ...briefLines(post, social),
+      `${human}のコメント: ${commentText(comment, social)}`,
+    ],
+    relations,
+  });
 };
 
 const maxCalledUsers = 2; // 1つのコメントに呼ばれて来る人数
